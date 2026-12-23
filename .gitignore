@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+backend/.venv/
+backend/__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Builds
+dist/
+dist-ssr/
+*.local
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Logs, local DB & OS
+*.log
+backend/history.db
+backend/history.db-*
+.DS_Store
+.vscode/
+.idea/

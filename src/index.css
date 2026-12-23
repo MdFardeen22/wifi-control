@@ -1,0 +1,206 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'SF Pro Text', 'SF Pro Display', system-ui, -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+    font-feature-settings: 'ss03';
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'SF Pro Display', system-ui, -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+  }
+
+  body {
+    @apply bg-[#f5f5f7] text-[#1d1d1f] dark:bg-[#1d1d1f] dark:text-white min-h-screen transition-colors duration-200 overflow-x-hidden;
+    font-size: 14px;
+    line-height: 1.43;
+    letter-spacing: -0.224px;
+  }
+}
+
+@layer components {
+  /* Apple DESIGN.md two-row navigation */
+  .apple-global-nav {
+    @apply bg-[#000000] text-white h-[44px];
+    font-size: 12px;
+    line-height: 1;
+    letter-spacing: -0.12px;
+  }
+
+  .apple-sub-nav {
+    @apply bg-[#f5f5f7]/80 dark:bg-[#252527]/80 border-b border-black/[0.08] dark:border-white/[0.1] h-[52px];
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  /* store-utility-card (18px radius, 1px hairline, zero shadow) */
+  .apple-card {
+    @apply bg-[#ffffff] dark:bg-[#272729] border border-[#e0e0e0] dark:border-white/[0.1] rounded-[18px];
+  }
+
+  /* button-primary (#0066cc full pill, scale(0.95) press, zero shadow/gradient) */
+  .apple-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-[#0066cc] hover:bg-[#005bb8] text-white border border-transparent font-normal transition-transform active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2 disabled:opacity-45 disabled:cursor-not-allowed;
+  }
+
+  /* button-secondary-pill (ghost Action Blue pill) */
+  .apple-btn-secondary-pill {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-transparent text-[#0066cc] dark:text-[#2997ff] border border-[#0066cc] dark:border-[#2997ff] hover:bg-[#0066cc]/[0.06] dark:hover:bg-[#2997ff]/[0.1] font-normal transition-transform active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  /* button-dark-utility (8px radius, ink fill) */
+  .apple-btn-dark-utility {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[#1d1d1f] dark:bg-white text-white dark:text-[#1d1d1f] font-normal transition-transform active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  /* button-pearl-capsule (11px radius, pearl fill, 3px soft divider ring) */
+  .apple-btn-pearl {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-[11px] bg-[#fafafc] dark:bg-[#2a2a2c] text-[#333333] dark:text-white border-[3px] border-[#f0f0f0] dark:border-white/[0.08] font-normal transition-transform active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+
+  /* button-icon-circular (translucent gray circular chip) */
+  .apple-btn-icon-circle {
+    @apply inline-flex items-center justify-center rounded-full bg-[#d2d2d7]/[0.45] dark:bg-white/[0.12] hover:bg-[#d2d2d7]/[0.75] dark:hover:bg-white/[0.2] text-[#1d1d1f] dark:text-white transition-transform active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3];
+  }
+
+  /* search-input (44px full pill, subtle 8% black hairline) */
+  .apple-search-input {
+    @apply bg-[#ffffff] dark:bg-[#252527] text-[#1d1d1f] dark:text-white placeholder:text-[#7a7a7a] dark:placeholder:text-[#cccccc]/60 border border-black/[0.08] dark:border-white/[0.12] rounded-full h-[44px] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/20 transition-colors;
+  }
+
+  /* Form inputs (11px radius matching pearl scale) */
+  .apple-input {
+    @apply bg-[#ffffff] dark:bg-[#252527] text-[#1d1d1f] dark:text-white placeholder:text-[#7a7a7a] dark:placeholder:text-[#cccccc]/55 border border-[#e0e0e0] dark:border-white/[0.14] rounded-[11px] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/20 transition-colors;
+  }
+
+  /* Quiet Action Blue link */
+  .apple-link {
+    @apply text-[#0066cc] dark:text-[#2997ff] hover:underline;
+  }
+
+  /* Shimmer skeleton (neutral parchment / tile tint, zero shadows) */
+  .skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: #ebebee;
+  }
+
+  .dark .skeleton-shimmer {
+    background-color: #323236;
+  }
+
+  .skeleton-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.72) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    animation: shimmerSweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    animation-delay: var(--shimmer-delay, 0ms);
+    will-change: transform;
+  }
+
+  .dark .skeleton-shimmer::after {
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.08) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+  }
+
+  /* Action Blue scan indicator */
+  .scan-shimmer-bar {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scan-shimmer-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 55%;
+    background-color: rgba(0, 102, 204, 0.75);
+    animation: scanProgress 1.3s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .dark .scan-shimmer-bar::after {
+    background-color: rgba(41, 151, 255, 0.85);
+  }
+
+  .row-pending-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .row-pending-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transform: translateX(-100%);
+    background-color: rgba(0, 102, 204, 0.06);
+    animation: shimmerSweep 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes scanProgress {
+  0% {
+    transform: translateX(-110%) scaleX(0.6);
+  }
+  50% {
+    transform: translateX(50%) scaleX(0.95);
+  }
+  100% {
+    transform: translateX(210%) scaleX(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after,
+  .scan-shimmer-bar::after,
+  .row-pending-shimmer::after {
+    animation: none;
+    transform: translateX(0);
+    opacity: 0.3;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d2d2d7;
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
