@@ -38,18 +38,20 @@ def configure_oui_cache(initial: Dict[str, Optional[str]], persist_cb: object = 
 
 # Known hostname token -> canonical brand mapping (used strictly on real hostnames)
 _HOSTNAME_BRAND_RULES: List[Tuple[Tuple[str, ...], str]] = [
-    (("iphone", "ipad", "ipod", "macbook", "imac", "mac-mini", "macmini", "macstudio", "appletv", "apple-tv", "airpods", "homepod", "apple"), "Apple"),
-    (("realme",), "Realme"),
-    (("redmi", "xiaomi", "poco", "mi-phone", "mi-tv", "mi-box"), "Xiaomi"),
-    (("oneplus",), "OnePlus"),
+    (("iphone", "ipad", "ipod", "macbook", "imac", "mac-mini", "macmini", "macstudio", "appletv", "apple-tv", "applewatch", "airpods", "homepod", "apple"), "Apple"),
+    (("realme", "narzo"), "Realme"),
+    (("redmi", "xiaomi", "poco", "mi-phone", "mi-tv", "mi-box", "mi11", "mi12", "mi13", "mi14", "mi15"), "Xiaomi"),
+    (("oneplus", "nord-", "nord2", "nord3", "nord4"), "OnePlus"),
     (("samsung", "galaxy", "tizen"), "Samsung"),
     (("pixel", "chromecast", "google-home", "nest-"), "Google"),
     (("oppo",), "Oppo"),
     (("vivo", "iqoo"), "Vivo"),
-    (("nothing-phone", "nothing"), "Nothing"),
+    (("nothing-phone", "nothing", "cmf-phone", "cmf-"), "Nothing"),
     (("motorola", "moto-g", "moto-e", "moto-", "edge-"), "Motorola"),
     (("infinix",), "Infinix"),
     (("tecno",), "TECNO"),
+    (("itel",), "itel"),
+    (("lava-",), "Lava"),
     (("lenovo", "thinkpad", "ideapad", "legion"), "Lenovo"),
     (("dell", "inspiron", "xps", "latitude"), "Dell"),
     (("asus", "zenbook", "vivobook", "rog-"), "ASUS"),
@@ -79,12 +81,20 @@ _HOSTNAME_BRAND_RULES: List[Tuple[Tuple[str, ...], str]] = [
     (("tuya",), "Tuya"),
 ]
 
-# Standard OEM model-code prefixes reported as DHCP/mDNS hostnames by Android phones
+# Standard OEM model-code prefixes reported as DHCP/mDNS hostnames by phones/tablets
 _HOSTNAME_MODEL_REGEX_BRANDS: List[Tuple[re.Pattern[str], str, str]] = [
     (re.compile(r"^v2\d{3}[a-z]?$", re.IGNORECASE), "Vivo", "phone"),
+    (re.compile(r"^i2\d{3}[a-z]?$", re.IGNORECASE), "Vivo", "phone"),
     (re.compile(r"^sm-[a-z]\d{3}", re.IGNORECASE), "Samsung", "phone"),
     (re.compile(r"^cph\d{4}[a-z]?$", re.IGNORECASE), "Oppo", "phone"),
     (re.compile(r"^rmx\d{4}[a-z]?$", re.IGNORECASE), "Realme", "phone"),
+    (re.compile(r"^rmp\d{4}[a-z]?$", re.IGNORECASE), "Realme", "phone"),
+    (re.compile(r"^2[2-6]\d{2}[a-z0-9]{3,6}[a-z]?$", re.IGNORECASE), "Xiaomi", "phone"),
+    (re.compile(r"^m2\d{3}[a-z0-9]{2,5}$", re.IGNORECASE), "Xiaomi", "phone"),
+    (re.compile(r"^moto[-_ ]?[ge]\d", re.IGNORECASE), "Motorola", "phone"),
+    (re.compile(r"^xt\d{4}", re.IGNORECASE), "Motorola", "phone"),
+    (re.compile(r"^pixel[-_ ]?\d", re.IGNORECASE), "Google", "phone"),
+    (re.compile(r"^a(?:0\d{2}|142)$", re.IGNORECASE), "Nothing", "phone"),
 ]
 
 # Clean legal suffixes from full IEEE OUI organization strings for crisp brand display
@@ -414,8 +424,50 @@ def _reverse_mdns_ptr(ip: str, timeout: float = 0.45) -> Optional[str]:
     return None
 
 
+def _netbios_node_name(ip: str, timeout: float = 0.35) -> Optional[str]:
+    """Query UDP NetBIOS NBSTAT (port 137) to recover Windows/TV/printer names on the LAN."""
+    try:
+        ipaddress.IPv4Address(ip)
+    except ValueError:
+        return None
+    tx_id = random.randint(0, 65535)
+    query = struct.pack("!HHHHHH", tx_id, 0x0000, 1, 0, 0, 0)
+    # Wildcard NetBIOS name "*" padded to 16 bytes, encoded as 32 half-byte ASCII chars
+    query += b"\x20CKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\x00"
+    query += struct.pack("!HH", 0x0021, 0x0001)  # NBSTAT, IN
+    sock: Optional[socket.socket] = None
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(timeout)
+        sock.sendto(query, (ip, 137))
+        resp, _ = sock.recvfrom(1500)
+    except Exception:
+        return None
+    finally:
+        if sock is not None:
+            sock.close()
+    if len(resp) < 57:
+        return None
+    try:
+        num_names = resp[56]
+        pos = 57
+        for _ in range(num_names):
+            if pos + 18 > len(resp):
+                break
+            raw_name = resp[pos : pos + 15].decode("ascii", errors="ignore").strip()
+            suffix = resp[pos + 15]
+            flags = struct.unpack("!H", resp[pos + 16 : pos + 18])[0]
+            pos += 18
+            is_group = bool(flags & 0x8000)
+            if not is_group and suffix in (0x00, 0x20) and raw_name and not raw_name.startswith("__"):
+                return raw_name
+    except Exception:
+        return None
+    return None
+
+
 def _resolve_hostnames(ips: List[str], gateway_ip: Optional[str] = None) -> Dict[str, Optional[str]]:
-    """Resolve PTR/mDNS hostnames concurrently, falling back to direct router DNS and mDNS."""
+    """Resolve PTR/mDNS/NetBIOS hostnames concurrently."""
     if not ips:
         return {}
 
@@ -434,6 +486,9 @@ def _resolve_hostnames(ips: List[str], gateway_ip: Optional[str] = None) -> Dict
         mdns_host = _reverse_mdns_ptr(ip, timeout=0.4)
         if mdns_host:
             return ip, mdns_host
+        nb_host = _netbios_node_name(ip, timeout=0.35)
+        if nb_host:
+            return ip, nb_host
         return ip, None
 
     results: Dict[str, Optional[str]] = {}

@@ -678,6 +678,12 @@ def _merge_devices(buckets: List[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
             ):
                 existing["hostname"] = dev["hostname"]
                 existing["name"] = dev["hostname"]
+            elif (
+                str(existing.get("name") or "").strip().lower().startswith(("device ", "blocked device"))
+                and dev.get("name")
+                and not str(dev.get("name") or "").strip().lower().startswith(("device ", "blocked device"))
+            ):
+                existing["name"] = dev["name"]
             if existing.get("vendor") in (None, "", "Unknown Vendor", "Private / Randomized MAC") and dev.get("vendor") not in (None, "", "Unknown Vendor", "Private / Randomized MAC"):
                 existing["vendor"] = dev["vendor"]
             # Re-resolve brand and device type whenever hostname or vendor is enriched

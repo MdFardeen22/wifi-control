@@ -25,6 +25,7 @@ from flask_cors import CORS
 
 import storage
 from arp_scanner import (
+    _resolve_hostnames,
     configure_oui_cache,
     infer_device_type,
     is_mac_lookup_installed,
@@ -472,6 +473,30 @@ def get_devices():
                 arp_copy["isGateway"] = str(arp_copy.get("ip")) == gateway_host
                 arp_copy["lastSeen"] = scan_time
                 router_result.devices.append(arp_copy)
+
+        # Direct PTR/mDNS/NetBIOS fallback for any router device still missing a hostname
+        missing_ips = [
+            str(d["ip"])
+            for d in router_result.devices
+            if not d.get("hostname")
+            and str(d.get("ip") or "") not in ("", "Unknown", "Blocked", gateway_host)
+            and str(d.get("ip") or "").count(".") == 3
+        ]
+        if missing_ips:
+            resolved_hosts = _resolve_hostnames(missing_ips, gateway_ip=gateway_host)
+            for dev in router_result.devices:
+                if dev.get("hostname"):
+                    continue
+                host = resolved_hosts.get(str(dev.get("ip") or ""))
+                if host:
+                    dev["hostname"] = host
+                    dev["name"] = host
+                    vendor_str = str(dev.get("vendor") or "Unknown Vendor")
+                    brand, brand_src = resolve_brand(str(dev.get("mac") or ""), host, vendor_str)
+                    if brand != "Unknown":
+                        dev["brand"] = brand
+                        dev["brandSource"] = brand_src
+                    dev["type"] = infer_device_type(host, f"{vendor_str} {dev.get('brand') or ''}")
 
         router_result.devices.sort(
             key=lambda d: (

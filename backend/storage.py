@@ -255,6 +255,19 @@ def clear_activities(mac: Optional[str] = None) -> int:
             conn.close()
 
 
+_PLACEHOLDER_NAME_SET = {
+    "", "unknown", "unknown vendor", "private / randomized mac", "broadcast / invalid",
+    "yes", "no", "n/a", "--", "-", "none", "null",
+}
+
+
+def _is_placeholder_name(value: Optional[str]) -> bool:
+    if not value:
+        return True
+    sl = str(value).strip().lower()
+    return sl in _PLACEHOLDER_NAME_SET or sl.startswith(("device ", "blocked device"))
+
+
 # ── Devices & History ──────────────────────────────────────────────────────────
 
 def _row_to_device(row: sqlite3.Row) -> Dict[str, Any]:
@@ -322,7 +335,47 @@ def record_scan_snapshot(
                 trusted = bool(prev["trusted"]) if prev else False
                 nickname = (str(prev["nickname"]).strip() if prev and prev["nickname"] else None) or None
 
-                label = nickname or str(dev.get("name") or mac)
+                # Preserve previously learned real hostname/name/brand/type when a sleeping device
+                # briefly drops DNS PTR/mDNS and comes back as "Device 192.168.x.x" / "Unknown".
+                cur_name = str(dev.get("name") or "").strip()
+                cur_host = str(dev.get("hostname") or "").strip() or None
+                cur_brand = str(dev.get("brand") or "Unknown").strip() or "Unknown"
+                cur_brand_src = str(dev.get("brandSource") or "unknown").strip() or "unknown"
+                cur_type = str(dev.get("type") or "unknown").strip() or "unknown"
+                cur_vendor = str(dev.get("vendor") or "Unknown Vendor").strip() or "Unknown Vendor"
+
+                prev_host = (str(prev["hostname"]).strip() if prev and prev["hostname"] else None) or None
+                prev_name = (str(prev["name"]).strip() if prev and prev["name"] else None) or None
+                prev_brand = (str(prev["brand"]).strip() if prev and prev["brand"] else None) or "Unknown"
+                prev_brand_src = (str(prev["brand_source"]).strip() if prev and prev["brand_source"] else None) or "unknown"
+                prev_type = (str(prev["type"]).strip() if prev and prev["type"] else None) or "unknown"
+                prev_vendor = (str(prev["vendor"]).strip() if prev and prev["vendor"] else None) or "Unknown Vendor"
+
+                resolved_host = cur_host if not _is_placeholder_name(cur_host) else (
+                    prev_host if not _is_placeholder_name(prev_host) else None
+                )
+                if not _is_placeholder_name(cur_name):
+                    resolved_name = cur_name
+                elif resolved_host:
+                    resolved_name = resolved_host
+                elif prev_name and not _is_placeholder_name(prev_name):
+                    resolved_name = prev_name
+                else:
+                    resolved_name = cur_name or mac
+
+                if cur_brand != "Unknown":
+                    resolved_brand, resolved_brand_src = cur_brand, cur_brand_src
+                elif prev_brand != "Unknown":
+                    resolved_brand, resolved_brand_src = prev_brand, prev_brand_src
+                else:
+                    resolved_brand, resolved_brand_src = "Unknown", "unknown"
+
+                resolved_type = cur_type if cur_type != "unknown" else (prev_type if prev_type != "unknown" else "unknown")
+                resolved_vendor = cur_vendor if not _is_placeholder_name(cur_vendor) else (
+                    prev_vendor if not _is_placeholder_name(prev_vendor) else cur_vendor
+                )
+
+                label = nickname or resolved_name
                 if is_new and has_baseline:
                     new_macs.append(mac)
                     conn.execute(
@@ -330,7 +383,7 @@ def record_scan_snapshot(
                         (
                             "join",
                             f"New device joined: {label}",
-                            f"{dev.get('ip')} • {dev.get('band') or 'Unknown'} • Brand: {dev.get('brand') or 'Unknown'}",
+                            f"{dev.get('ip')} • {dev.get('band') or 'Unknown'} • Brand: {resolved_brand}",
                             mac,
                             scan_time,
                         ),
@@ -352,7 +405,7 @@ def record_scan_snapshot(
                         (
                             "join",
                             f"{label} connected",
-                            f"{dev.get('ip')} • {dev.get('band') or 'Unknown'} • Brand: {dev.get('brand') or 'Unknown'}",
+                            f"{dev.get('ip')} • {dev.get('band') or 'Unknown'} • Brand: {resolved_brand}",
                             mac,
                             scan_time,
                         ),
@@ -431,16 +484,16 @@ def record_scan_snapshot(
                     """,
                     (
                         mac,
-                        str(dev.get("name") or mac),
-                        dev.get("hostname"),
+                        resolved_name,
+                        resolved_host,
                         str(dev.get("ip") or "Unknown"),
-                        str(dev.get("vendor") or "Unknown Vendor"),
-                        str(dev.get("brand") or "Unknown"),
-                        str(dev.get("brandSource") or "unknown"),
+                        resolved_vendor,
+                        resolved_brand,
+                        resolved_brand_src,
                         str(dev.get("band") or "Unknown"),
                         dev.get("signal"),
                         str(dev.get("status") or "Online"),
-                        str(dev.get("type") or "unknown"),
+                        resolved_type,
                         1 if dev.get("isRandomizedMac") else 0,
                         1 if dev.get("isGateway") else 0,
                         str(dev.get("source") or source),
@@ -468,6 +521,12 @@ def record_scan_snapshot(
                     )
 
                 item = dict(dev)
+                item["name"] = resolved_name
+                item["hostname"] = resolved_host
+                item["vendor"] = resolved_vendor
+                item["brand"] = resolved_brand
+                item["brandSource"] = resolved_brand_src
+                item["type"] = resolved_type
                 item["firstSeen"] = first_seen
                 item["lastSeen"] = scan_time
                 item["trusted"] = trusted
