@@ -142,10 +142,14 @@ export function App() {
           routerInfo={network.routerInfo}
           wifiSettings={network.wifiSettings}
           wifiLoading={network.wifiSettingsLoading}
+          speedTest={network.speedTest}
+          speedTesting={network.speedTesting}
+          speedError={network.speedError}
           isLoading={isInitialLoading}
           onOpenSettings={() => openSettings('router')}
           onOpenWifiSettings={() => openSettings('wifi')}
           onRefreshWifi={() => void network.fetchWifiSettings().catch(() => undefined)}
+          onRunSpeedTest={() => void network.runSpeedTest(true)}
           onNotify={network.pushToast}
         />
 

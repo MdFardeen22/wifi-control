@@ -21,6 +21,8 @@ import type {
   PingResult,
   ToastItem,
 } from '../types/network';
+import { formatDateTime12, formatFullDateTime12, formatHHMM12 } from '../utils/formatTime';
+import { BrandLogo } from './BrandLogo';
 import { DeviceIcon } from './DeviceIcon';
 import { SignalBars } from './SignalBars';
 
@@ -200,9 +202,19 @@ export function DeviceDetailsModal({
                   <h3 id="device-details-title" className="text-[17px] font-semibold tracking-[-0.374px] text-[#1d1d1f] dark:text-white truncate">
                     {device.nickname || device.name}
                   </h3>
-                  <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 truncate mt-0.5">
-                    {device.brand && device.brand !== 'Unknown' ? `${device.brand} · ` : ''}
-                    {device.status} · {device.band}
+                  <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 truncate mt-0.5 flex items-center gap-1.5">
+                    {device.brand && device.brand !== 'Unknown' && (
+                      <>
+                        <BrandLogo
+                          brand={device.brand}
+                          vendor={device.vendor}
+                          size={12}
+                          className="text-[#333333] dark:text-white/85"
+                        />
+                        <span>{device.brand} ·</span>
+                      </>
+                    )}
+                    <span>{device.status} · {device.band}</span>
                   </p>
                 </div>
               </div>
@@ -315,12 +327,20 @@ export function DeviceDetailsModal({
                 </div>
                 <div>
                   <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Brand</span>
-                  <span className="text-[#1d1d1f] dark:text-white truncate block">
-                    {device.brand && device.brand !== 'Unknown'
-                      ? device.brand
-                      : device.vendor === 'Private / Randomized MAC'
-                        ? 'Private MAC'
-                        : 'Unknown'}
+                  <span className="text-[#1d1d1f] dark:text-white inline-flex items-center gap-2 min-w-0 max-w-full">
+                    <BrandLogo
+                      brand={device.brand}
+                      vendor={device.vendor}
+                      size={14}
+                      className="text-[#1d1d1f] dark:text-white/90"
+                    />
+                    <span className="truncate">
+                      {device.brand && device.brand !== 'Unknown'
+                        ? device.brand
+                        : device.vendor === 'Private / Randomized MAC'
+                          ? 'Private MAC'
+                          : 'Unknown'}
+                    </span>
                   </span>
                 </div>
                 <div>
@@ -342,17 +362,13 @@ export function DeviceDetailsModal({
                 <div>
                   <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">First Seen</span>
                   <span className="font-mono tabular-nums text-[12px] text-[#333333] dark:text-[#cccccc]">
-                    {history?.firstSeen || device.firstSeen
-                      ? new Date(history?.firstSeen || device.firstSeen || '').toLocaleString()
-                      : '—'}
+                    {formatFullDateTime12(history?.firstSeen || device.firstSeen)}
                   </span>
                 </div>
                 <div>
                   <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Last Seen</span>
                   <span className="font-mono tabular-nums text-[12px] text-[#333333] dark:text-[#cccccc]">
-                    {history?.lastSeen || device.lastSeen
-                      ? new Date(history?.lastSeen || device.lastSeen || '').toLocaleString()
-                      : '—'}
+                    {formatFullDateTime12(history?.lastSeen || device.lastSeen)}
                   </span>
                 </div>
               </div>
@@ -445,11 +461,11 @@ export function DeviceDetailsModal({
                     className="flex flex-wrap items-end gap-2"
                   >
                     <label className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]">
-                      From
+                      From <span className="font-mono text-[#1d1d1f] dark:text-white/85">({formatHHMM12(schedStart)})</span>
                       <input type="time" value={schedStart} onChange={(e) => setSchedStart(e.target.value)} className="apple-input block mt-1 px-2 py-1 text-[12px] font-mono" />
                     </label>
                     <label className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]">
-                      To
+                      To <span className="font-mono text-[#1d1d1f] dark:text-white/85">({formatHHMM12(schedEnd)})</span>
                       <input type="time" value={schedEnd} onChange={(e) => setSchedEnd(e.target.value)} className="apple-input block mt-1 px-2 py-1 text-[12px] font-mono" />
                     </label>
                     <button type="submit" className="apple-btn-dark-utility px-3.5 py-1.5 text-[12px]">
@@ -495,12 +511,7 @@ export function DeviceDetailsModal({
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-[#1d1d1f] dark:text-white truncate">{ev.title}</span>
                             <span className="font-mono tabular-nums text-[11px] text-[#7a7a7a] shrink-0">
-                              {new Date(ev.timestamp).toLocaleString([], {
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
+                              {formatDateTime12(ev.timestamp)}
                             </span>
                           </div>
                           {ev.detail && (

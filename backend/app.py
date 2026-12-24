@@ -13,12 +13,14 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import statistics
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import requests
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -121,6 +123,9 @@ configure_oui_cache(storage.load_oui_cache(), storage.save_oui_cache_entry)
 _state_lock = threading.Lock()
 # Serialize router HTTP sessions so background polls never collide with access-control calls on mini_httpd
 _router_lock = threading.Lock()
+_speedtest_lock = threading.Lock()
+_last_speedtest: Optional[Dict[str, Any]] = None
+_speedtest_running = False
 _pin_tokens: set[str] = set()
 _config: RouterConfig = _load_initial_config()
 _state: Dict[str, Any] = {
@@ -808,6 +813,108 @@ def update_device_nickname():
         mac=mac,
     )
     return jsonify({"ok": True, "mac": mac, "nickname": nickname or None})
+
+
+@app.get("/api/speedtest")
+def get_speedtest_status():
+    with _state_lock:
+        result = _last_speedtest
+        running = _speedtest_running
+    return jsonify({"ok": True, "result": result, "running": running})
+
+
+def _measure_internet_speed() -> Dict[str, Any]:
+    """Measure real download/upload Mbps and latency via Cloudflare's public speed endpoint."""
+    session = requests.Session()
+    session.headers.update({"User-Agent": "WifiAdminLocal/1.0", "Cache-Control": "no-cache"})
+    base = "https://speed.cloudflare.com"
+    try:
+        # 1. Latency (warm TLS on 1st request, keep lowest RTT of 3)
+        ping_samples: List[float] = []
+        for _ in range(3):
+            t0 = time.perf_counter()
+            r = session.get(f"{base}/__down?bytes=0", timeout=3.5)
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            if r.ok:
+                ping_samples.append(elapsed_ms)
+        ping_ms = round(min(ping_samples)) if ping_samples else None
+
+        # 2. Download (up to 8 MB, capped at ~3.5s after first byte so slow links finish quickly)
+        dl_mbps: Optional[float] = None
+        dl_bytes = 0
+        dl_started: Optional[float] = None
+        with session.get(f"{base}/__down?bytes=8000000", stream=True, timeout=6.0) as resp:
+            resp.raise_for_status()
+            for chunk in resp.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                if dl_started is None:
+                    dl_started = time.perf_counter()
+                dl_bytes += len(chunk)
+                if dl_bytes >= 524288 and (time.perf_counter() - dl_started) >= 3.5:
+                    break
+        if dl_started is not None and dl_bytes >= 16384:
+            dl_elapsed = max(0.001, time.perf_counter() - dl_started)
+            dl_mbps = round((dl_bytes * 8) / (dl_elapsed * 1_000_000), 1)
+
+        # 3. Upload (1.5 MB over warm TLS connection; optional if blocked/slow)
+        ul_mbps: Optional[float] = None
+        try:
+            payload = b"\x00" * 1_500_000
+            t0 = time.perf_counter()
+            up_resp = session.post(
+                f"{base}/__up",
+                data=payload,
+                headers={"Content-Type": "application/octet-stream"},
+                timeout=6.0,
+            )
+            ul_elapsed = max(0.001, time.perf_counter() - t0)
+            if up_resp.ok:
+                ul_mbps = round((len(payload) * 8) / (ul_elapsed * 1_000_000), 1)
+        except Exception:
+            ul_mbps = None
+
+        if dl_mbps is None and ping_ms is None:
+            raise RuntimeError("Could not measure internet speed.")
+
+        # Skip the cold TLS handshake sample (index 0) when we have warm RTT samples
+        if len(ping_samples) >= 3:
+            ping_ms = round(statistics.median(ping_samples[1:]))
+
+        return {
+            "ok": True,
+            "downloadMbps": dl_mbps,
+            "uploadMbps": ul_mbps,
+            "pingMs": ping_ms,
+            "server": "Cloudflare",
+            "measuredAt": _utc_iso(),
+        }
+    finally:
+        session.close()
+
+
+@app.post("/api/speedtest")
+def run_speedtest():
+    global _last_speedtest, _speedtest_running
+    if not _speedtest_lock.acquire(blocking=False):
+        with _state_lock:
+            return jsonify({"ok": False, "running": True, "result": _last_speedtest, "error": "Speed test already running."}), 409
+
+    with _state_lock:
+        _speedtest_running = True
+    try:
+        result = _measure_internet_speed()
+        with _state_lock:
+            _last_speedtest = result
+        return jsonify({"ok": True, "result": result, "running": False})
+    except requests.RequestException:
+        return jsonify({"ok": False, "running": False, "error": "No internet connection or speed server unreachable."}), 502
+    except Exception as exc:
+        return jsonify({"ok": False, "running": False, "error": str(exc) or "Speed test failed."}), 502
+    finally:
+        with _state_lock:
+            _speedtest_running = False
+        _speedtest_lock.release()
 
 
 @app.get("/api/devices/ping")

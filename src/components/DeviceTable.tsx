@@ -34,6 +34,8 @@ import type {
   TableTab,
   ToastItem,
 } from '../types/network';
+import { formatDateTime12, formatHHMM12 } from '../utils/formatTime';
+import { BrandLogo } from './BrandLogo';
 import { DeviceIcon } from './DeviceIcon';
 import { SignalBars } from './SignalBars';
 import { DeviceTableSkeleton } from './Skeletons';
@@ -105,10 +107,7 @@ function ipToNumber(ip: string): number {
 }
 
 function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime12(iso);
 }
 
 function formatRemaining(resumeAt: string | null): string {
@@ -579,7 +578,12 @@ export function DeviceTable({
                       <td className="py-4 px-6 font-semibold text-[#1d1d1f] dark:text-white">
                         {dev.nickname || dev.name}
                       </td>
-                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">{brandLabel(dev)}</td>
+                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <BrandLogo brand={dev.brand} vendor={dev.vendor} size={14} className="text-[#1d1d1f] dark:text-white/90" />
+                          <span className="truncate">{brandLabel(dev)}</span>
+                        </span>
+                      </td>
                       <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 whitespace-nowrap">
                         {dev.ip} · {dev.mac}
                       </td>
@@ -646,8 +650,14 @@ export function DeviceTable({
                   <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 font-mono truncate">
                     {dev.ip} · {dev.mac}
                   </p>
-                  <p className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/65">
-                    {brandLabel(dev) !== '—' ? `${brandLabel(dev)} · ` : ''}Last seen {formatDateTime(dev.lastSeen)}
+                  <p className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/65 flex items-center gap-1.5 min-w-0">
+                    {brandLabel(dev) !== '—' && (
+                      <>
+                        <BrandLogo brand={dev.brand} vendor={dev.vendor} size={12} className="text-[#333333] dark:text-[#cccccc]" />
+                        <span className="truncate">{brandLabel(dev)} ·</span>
+                      </>
+                    )}
+                    <span className="shrink-0">Last seen {formatDateTime(dev.lastSeen)}</span>
                   </p>
                 </div>
               ))}
@@ -678,7 +688,12 @@ export function DeviceTable({
                       <td className="py-4 px-6 font-semibold text-[#1d1d1f] dark:text-white">
                         {dev.nickname || dev.name}
                       </td>
-                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">{brandLabel(dev)}</td>
+                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <BrandLogo brand={dev.brand} vendor={dev.vendor} size={14} className="text-[#1d1d1f] dark:text-white/90" />
+                          <span className="truncate">{brandLabel(dev)}</span>
+                        </span>
+                      </td>
                       <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a]">{dev.mac}</td>
                       <td className="py-4 px-3 text-[13px] font-semibold text-rose-600 dark:text-rose-400">{dev.status}</td>
                       <td className="py-4 px-6 text-right">
@@ -749,7 +764,7 @@ export function DeviceTable({
                       <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
                         {s.kind === 'timed_pause'
                           ? `Resumes in ${formatRemaining(s.resumeAt)}`
-                          : `${s.startHHMM} – ${s.endHHMM}`}
+                          : `${formatHHMM12(s.startHHMM)} – ${formatHHMM12(s.endHHMM)}`}
                       </td>
                       <td className="py-4 px-6 text-right">
                         <button
@@ -773,7 +788,9 @@ export function DeviceTable({
                   <div className="min-w-0">
                     <p className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white truncate">{s.label}</p>
                     <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
-                      {s.kind === 'timed_pause' ? `Resumes in ${formatRemaining(s.resumeAt)}` : `Daily ${s.startHHMM} – ${s.endHHMM}`}
+                      {s.kind === 'timed_pause'
+                        ? `Resumes in ${formatRemaining(s.resumeAt)}`
+                        : `Daily ${formatHHMM12(s.startHHMM)} – ${formatHHMM12(s.endHHMM)}`}
                     </p>
                   </div>
                   <button
@@ -1224,10 +1241,20 @@ export function DeviceTable({
 
                         {/* Brand */}
                         <td
-                          className="py-4 px-3 text-[#333333] dark:text-[#cccccc] max-w-[160px] xl:max-w-[240px] 2xl:max-w-[320px] truncate"
+                          className="py-4 px-3 text-[#333333] dark:text-[#cccccc] max-w-[160px] xl:max-w-[240px] 2xl:max-w-[320px]"
                           title={`${device.brand || 'Unknown'} · ${device.vendor}`}
                         >
-                          {brand}
+                          <span className="inline-flex items-center gap-2 min-w-0 max-w-full">
+                            {brand !== '—' && (
+                              <BrandLogo
+                                brand={device.brand}
+                                vendor={device.vendor}
+                                size={15}
+                                className="text-[#1d1d1f] dark:text-white/90"
+                              />
+                            )}
+                            <span className="truncate">{brand}</span>
+                          </span>
                         </td>
 
                         {/* IP */}
@@ -1361,9 +1388,20 @@ export function DeviceTable({
                         >
                           {displayName}
                         </button>
-                        <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 truncate">
-                          {brand !== '—' ? `${brand} · ` : ''}
-                          <span className="font-mono tabular-nums">{device.ip}</span>
+                        <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 flex items-center gap-1.5 min-w-0">
+                          {brand !== '—' && (
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <BrandLogo
+                                brand={device.brand}
+                                vendor={device.vendor}
+                                size={12}
+                                className="text-[#333333] dark:text-[#cccccc]"
+                              />
+                              <span className="truncate">{brand}</span>
+                              <span aria-hidden="true">·</span>
+                            </span>
+                          )}
+                          <span className="font-mono tabular-nums shrink-0">{device.ip}</span>
                         </p>
                       </div>
                     </div>

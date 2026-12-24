@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Eye, EyeOff, Gauge, Loader2, RefreshCw } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type {
   AuthStatus,
   DataSource,
   RouterInfo,
+  SpeedTestResult,
   ToastItem,
   WifiBandSettings,
   WifiSettingsResponse,
 } from '../types/network';
+import { formatTime12 } from '../utils/formatTime';
 import { OverviewSkeleton } from './Skeletons';
 
 interface NetworkOverviewProps {
@@ -24,10 +26,14 @@ interface NetworkOverviewProps {
   routerInfo: RouterInfo | null;
   wifiSettings: WifiSettingsResponse | null;
   wifiLoading: boolean;
+  speedTest: SpeedTestResult | null;
+  speedTesting: boolean;
+  speedError: string | null;
   isLoading: boolean;
   onOpenSettings: () => void;
   onOpenWifiSettings: () => void;
   onRefreshWifi: () => void;
+  onRunSpeedTest: () => void;
   onNotify: (message: string, type?: ToastItem['type'], title?: string, durationMs?: number) => void;
 }
 
@@ -65,9 +71,8 @@ function groupWifiBands(bands: WifiBandSettings[]): GroupedWifiEntry[] {
 
 function formatSyncTime(iso: string | null): string | null {
   if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const formatted = formatTime12(iso);
+  return formatted === '—' ? null : formatted;
 }
 
 export function NetworkOverview({
@@ -83,10 +88,14 @@ export function NetworkOverview({
   routerInfo,
   wifiSettings,
   wifiLoading,
+  speedTest,
+  speedTesting,
+  speedError,
   isLoading,
   onOpenSettings,
   onOpenWifiSettings,
   onRefreshWifi,
+  onRunSpeedTest,
   onNotify,
 }: NetworkOverviewProps) {
   const [showPassword, setShowPassword] = useState(false);
@@ -192,6 +201,59 @@ export function NetworkOverview({
             </div>
           </>
         )}
+
+        <span className="h-4 sm:h-5 w-px bg-[#d2d2d7] dark:bg-white/[0.12]" aria-hidden="true" />
+
+        {/* Inline Internet Speed Indicator (click to retest) */}
+        <button
+          type="button"
+          onClick={onRunSpeedTest}
+          disabled={speedTesting}
+          title={
+            speedTest
+              ? `Down: ${speedTest.downloadMbps ?? '—'} Mbps · Up: ${speedTest.uploadMbps ?? '—'} Mbps · Ping: ${speedTest.pingMs ?? '—'} ms · Tested ${formatSyncTime(speedTest.measuredAt) || ''} (${speedTest.server}) — click to retest`
+              : speedError || 'Run real internet speed test'
+          }
+          aria-label={speedTesting ? 'Testing internet speed' : 'Run internet speed test'}
+          className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] rounded-full px-2 -mx-2 py-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors disabled:cursor-default tabular-nums shrink-0"
+        >
+          {speedTest ? (
+            <span className={`inline-flex items-center gap-2 ${speedTesting ? 'opacity-55' : ''}`}>
+              <span className="inline-flex items-center gap-1 text-[#1d1d1f] dark:text-white font-semibold">
+                {speedTesting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0066cc] dark:text-[#2997ff]" />
+                ) : (
+                  <ArrowDown className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
+                )}
+                <span>{speedTest.downloadMbps != null ? speedTest.downloadMbps : '—'}</span>
+                <span className="font-normal text-[11px] sm:text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75">
+                  Mbps
+                </span>
+              </span>
+              {speedTest.uploadMbps != null && (
+                <span className="hidden sm:inline-flex items-center gap-0.5 text-[#7a7a7a] dark:text-[#cccccc]/80 text-[12px]">
+                  <ArrowUp className="w-3 h-3" />
+                  <span>{speedTest.uploadMbps}</span>
+                </span>
+              )}
+              {speedTest.pingMs != null && (
+                <span className="hidden md:inline text-[#7a7a7a] dark:text-[#cccccc]/65 text-[12px]">
+                  {speedTest.pingMs} ms
+                </span>
+              )}
+            </span>
+          ) : speedTesting ? (
+            <span className="inline-flex items-center gap-1.5 text-[#7a7a7a] dark:text-[#cccccc]/80">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0066cc] dark:text-[#2997ff]" />
+              <span>Testing…</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-[#7a7a7a] hover:text-[#0066cc] dark:text-[#cccccc]/75 dark:hover:text-[#2997ff]">
+              <Gauge className="w-3.5 h-3.5" />
+              <span>{speedError ? 'Retry speed' : 'Speed'}</span>
+            </span>
+          )}
+        </button>
 
         {(syncTime || source !== 'none') && (
           <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/65 tabular-nums">

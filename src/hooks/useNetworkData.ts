@@ -18,6 +18,8 @@ import type {
   PingResult,
   PublicRouterConfig,
   RouterInfo,
+  SpeedTestResponse,
+  SpeedTestResult,
   ToastItem,
   UpdateConfigResponse,
   UpdateRouterConfigPayload,
@@ -36,6 +38,7 @@ import {
   saveRefreshInterval,
   type NicknameMap,
 } from '../utils/deviceMeta';
+import { formatHHMM12 } from '../utils/formatTime';
 
 const MAX_ACTIVITY_ITEMS = 120;
 
@@ -81,11 +84,15 @@ export function useNetworkData() {
   const [activities, setActivities] = useState<ActivityEvent[]>([]);
   const [wifiSettings, setWifiSettings] = useState<WifiSettingsResponse | null>(null);
   const [wifiSettingsLoading, setWifiSettingsLoading] = useState(false);
+  const [speedTest, setSpeedTest] = useState<SpeedTestResult | null>(null);
+  const [speedTesting, setSpeedTesting] = useState(false);
+  const [speedError, setSpeedError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [actionPendingMac, setActionPendingMac] = useState<string | null>(null);
   const [detectedFormsByMac, setDetectedFormsByMac] = useState<Record<string, DetectedRouterForm[]>>({});
 
   const isScanningRef = useRef(false);
+  const speedTestingRef = useRef(false);
   const wifiLoadedRef = useRef(false);
   const wifiLoadingRef = useRef(false);
   const hasBaselineRef = useRef(false);
@@ -370,11 +377,64 @@ export function useNetworkData() {
     [apiFetch, backendOnline, fetchHealthAndConfig, fetchPersistentHistory, pushActivity, pushToast, sendBrowserNotification]
   );
 
+  const runSpeedTest = useCallback(
+    async (notify = false) => {
+      if (speedTestingRef.current) return;
+      speedTestingRef.current = true;
+      setSpeedTesting(true);
+      setSpeedError(null);
+      try {
+        const res = await apiFetch('/api/speedtest', { method: 'POST' });
+        const data = (await res.json()) as SpeedTestResponse;
+        if (!res.ok || !data.ok || !data.result) {
+          const msg = data.error || 'Speed test failed.';
+          setSpeedError(msg);
+          if (notify) pushToast(msg, 'warning', 'Speed test failed');
+          return;
+        }
+        setSpeedTest(data.result);
+        if (notify) {
+          const parts: string[] = [];
+          if (data.result.downloadMbps != null) parts.push(`↓ ${data.result.downloadMbps} Mbps`);
+          if (data.result.uploadMbps != null) parts.push(`↑ ${data.result.uploadMbps} Mbps`);
+          if (data.result.pingMs != null) parts.push(`${data.result.pingMs} ms`);
+          pushToast(parts.join(' · ') || 'Speed test complete.', 'success', 'Internet speed', 3200);
+        }
+      } catch {
+        setSpeedError('Could not reach backend for speed test.');
+        if (notify) pushToast('Could not run speed test.', 'error', 'Speed test failed');
+      } finally {
+        speedTestingRef.current = false;
+        setSpeedTesting(false);
+      }
+    },
+    [apiFetch, pushToast]
+  );
+
+  const fetchInitialSpeedTest = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/speedtest');
+      if (!res.ok) return;
+      const data = (await res.json()) as SpeedTestResponse;
+      if (data.result) {
+        setSpeedTest(data.result);
+        const ageMs = Date.now() - new Date(data.result.measuredAt).getTime();
+        if (Number.isFinite(ageMs) && ageMs < 10 * 60 * 1000) return;
+      }
+      if (!data.running) {
+        void runSpeedTest(false);
+      }
+    } catch {
+      // Ignore quietly on initial load
+    }
+  }, [apiFetch, runSpeedTest]);
+
   // Initial load (respects optional PIN lock)
   useEffect(() => {
     void (async () => {
       const ok = await fetchHealthAndConfig();
       if (ok) {
+        void fetchInitialSpeedTest();
         await Promise.all([fetchPersistentHistory(), scanDevices(false)]);
       } else {
         setHasCompletedFirstScan(true);
@@ -726,7 +786,7 @@ export function useNetworkData() {
         const data = (await res.json()) as { ok: boolean; error?: string };
         if (res.ok && data.ok) {
           pushToast(
-            `${device.nickname || device.name} will be blocked daily ${startHHMM}–${endHHMM}.`,
+            `${device.nickname || device.name} will be blocked daily ${formatHHMM12(startHHMM)}–${formatHHMM12(endHHMM)}.`,
             'success',
             'Schedule saved'
           );
@@ -945,7 +1005,8 @@ export function useNetworkData() {
     savePinToken(token);
     setPinUnlocked(true);
     await Promise.all([fetchHealthAndConfig(), fetchPersistentHistory(), scanDevices(false)]);
-  }, [fetchHealthAndConfig, fetchPersistentHistory, scanDevices]);
+    void fetchInitialSpeedTest();
+  }, [fetchHealthAndConfig, fetchInitialSpeedTest, fetchPersistentHistory, scanDevices]);
 
   // Merge local + backend nicknames onto real device rows (DB nickname wins if local empty)
   const devices = useMemo<NetworkDevice[]>(
@@ -997,6 +1058,9 @@ export function useNetworkData() {
     routerInfo,
     wifiSettings,
     wifiSettingsLoading,
+    speedTest,
+    speedTesting,
+    speedError,
     health,
     publicConfig,
     warnings,
@@ -1034,6 +1098,7 @@ export function useNetworkData() {
     rebootRouter,
     fetchWifiSettings,
     updateWifiSettings,
+    runSpeedTest,
     exportBackup,
     importBackup,
     updatePin,

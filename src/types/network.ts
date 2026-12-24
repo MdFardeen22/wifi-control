@@ -263,6 +263,22 @@ export interface WifiUpdateResponse {
   error?: string;
 }
 
+export interface SpeedTestResult {
+  ok: boolean;
+  downloadMbps: number | null;
+  uploadMbps: number | null;
+  pingMs: number | null;
+  server: string;
+  measuredAt: string;
+}
+
+export interface SpeedTestResponse {
+  ok: boolean;
+  result: SpeedTestResult | null;
+  running: boolean;
+  error?: string;
+}
+
 export interface ToastItem {
   id: string;
   type: 'success' | 'warning' | 'error' | 'info';
