@@ -156,7 +156,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   return (
     <div
       aria-label="Notifications"
-      className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-[60] flex flex-col gap-2.5 sm:w-[360px] max-w-[calc(100vw-2rem)] pointer-events-none"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 right-3 sm:left-auto sm:bottom-5 sm:right-5 z-[60] flex flex-col gap-2.5 sm:w-[360px] max-w-[calc(100vw-1.5rem)] pointer-events-none"
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {toasts.map((toast) => (

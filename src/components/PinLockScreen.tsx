@@ -25,8 +25,8 @@ export function PinLockScreen({ onUnlock }: PinLockScreenProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#f5f5f7] dark:bg-[#1d1d1f] p-4">
-      <div className="w-full max-w-sm apple-card p-8 text-center">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-[#f5f5f7] dark:bg-[#1d1d1f] p-4">
+      <div className="w-full max-w-sm apple-card p-6 sm:p-8 text-center">
         <div className="w-11 h-11 rounded-full bg-[#f5f5f7] dark:bg-[#252527] border border-[#e0e0e0] dark:border-white/[0.1] flex items-center justify-center mx-auto mb-4 text-[#1d1d1f] dark:text-white">
           <Lock className="w-5 h-5" />
         </div>

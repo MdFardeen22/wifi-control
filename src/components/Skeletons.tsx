@@ -14,20 +14,19 @@ export function ShimmerBlock({ className = '', delayMs = 0 }: ShimmerBlockProps)
   return <div aria-hidden="true" style={style} className={`skeleton-shimmer rounded-[8px] ${className}`} />;
 }
 
-export function KpiCardsSkeleton() {
+export function OverviewSkeleton() {
   return (
     <section
       aria-label="Loading metrics"
       aria-busy="true"
-      className="grid grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6"
+      className="flex flex-wrap items-center justify-between gap-4 pb-1"
     >
-      {[0, 1, 2, 3].map((idx) => (
-        <div key={idx} className="apple-card p-6 space-y-3">
-          <ShimmerBlock className="h-3 w-20" delayMs={idx * 70} />
-          <ShimmerBlock className="h-9 w-16" delayMs={idx * 70 + 50} />
-          <ShimmerBlock className="h-3 w-24" delayMs={idx * 70 + 90} />
-        </div>
-      ))}
+      <div className="flex items-center gap-4 sm:gap-6">
+        <ShimmerBlock className="h-7 sm:h-8 w-20 sm:w-24" />
+        <ShimmerBlock className="h-7 sm:h-8 w-20 sm:w-24" delayMs={60} />
+        <ShimmerBlock className="hidden sm:block h-5 w-36" delayMs={120} />
+      </div>
+      <ShimmerBlock className="h-5 w-40 sm:w-48" delayMs={160} />
     </section>
   );
 }
@@ -46,17 +45,17 @@ export function DeviceTableSkeleton({ rows = 6 }: { rows?: number }) {
 
   return (
     <div aria-label="Loading devices" aria-busy="true" className="flex-1">
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[780px]">
+      <div className="hidden lg:block overflow-x-auto">
+        <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
               <th className="py-3.5 pl-6 pr-2 w-9" aria-label="Select" />
-              <th className="py-3.5 px-3">Device Name</th>
-              <th className="py-3.5 px-3">Brand</th>
-              <th className="py-3.5 px-3">IP Address</th>
-              <th className="py-3.5 px-3">MAC Address</th>
-              <th className="py-3.5 px-3">Band</th>
-              <th className="py-3.5 px-3">Signal</th>
+              <th className="py-3.5 px-2.5 xl:px-3">Device</th>
+              <th className="py-3.5 px-2.5 xl:px-3">Brand</th>
+              <th className="py-3.5 px-2.5 xl:px-3">IP</th>
+              <th className="py-3.5 px-2.5 xl:px-3">MAC</th>
+              <th className="py-3.5 px-2.5 xl:px-3">Band</th>
+              <th className="py-3.5 px-2.5 xl:px-3">Signal</th>
               <th className="py-3.5 px-6 text-right">Actions</th>
             </tr>
           </thead>
@@ -66,25 +65,25 @@ export function DeviceTableSkeleton({ rows = 6 }: { rows?: number }) {
               return (
                 <tr key={idx}>
                   <td className="py-4 pl-6 pr-2" />
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 xl:px-3">
                     <div className="flex items-center gap-3">
                       <ShimmerBlock className="w-4 h-4 shrink-0" delayMs={d} />
                       <ShimmerBlock className={`h-3.5 ${row.nameW}`} delayMs={d + 35} />
                     </div>
                   </td>
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 xl:px-3">
                     <ShimmerBlock className={`h-3.5 ${row.brandW}`} delayMs={d + 50} />
                   </td>
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 xl:px-3">
                     <ShimmerBlock className="h-3.5 w-24" delayMs={d + 70} />
                   </td>
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 xl:px-3">
                     <ShimmerBlock className="h-3.5 w-32" delayMs={d + 90} />
                   </td>
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 xl:px-3">
                     <ShimmerBlock className="h-3.5 w-10" delayMs={d + 110} />
                   </td>
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 xl:px-3">
                     <ShimmerBlock className="h-3.5 w-14" delayMs={d + 130} />
                   </td>
                   <td className="py-4 px-6">
@@ -100,11 +99,11 @@ export function DeviceTableSkeleton({ rows = 6 }: { rows?: number }) {
         </table>
       </div>
 
-      <div className="md:hidden divide-y divide-[#f0f0f0] dark:divide-white/[0.06]">
+      <div className="lg:hidden grid grid-cols-1 md:grid-cols-2">
         {items.slice(0, 4).map((row, idx) => {
           const d = idx * 70;
           return (
-            <div key={idx} className="p-5 space-y-2.5">
+            <div key={idx} className="border-b border-[#f0f0f0] dark:border-white/[0.06] md:odd:border-r p-4 sm:p-5 space-y-2.5">
               <div className="flex justify-between gap-2">
                 <ShimmerBlock className={`h-3.5 ${row.nameW}`} delayMs={d} />
                 <ShimmerBlock className="h-3.5 w-10" delayMs={d + 40} />
@@ -114,38 +113,6 @@ export function DeviceTableSkeleton({ rows = 6 }: { rows?: number }) {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-export function ActivityLogSkeleton({ rows = 4 }: { rows?: number }) {
-  return (
-    <div aria-label="Loading activity" aria-busy="true" className="space-y-4">
-      {Array.from({ length: rows }).map((_, idx) => (
-        <div key={idx} className="flex items-start gap-2.5">
-          <ShimmerBlock className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" delayMs={idx * 70} />
-          <div className="flex-1 space-y-1.5">
-            <div className="flex justify-between gap-2">
-              <ShimmerBlock className="h-3 w-32" delayMs={idx * 70 + 30} />
-              <ShimmerBlock className="h-2.5 w-10" delayMs={idx * 70 + 60} />
-            </div>
-            <ShimmerBlock className="h-2.5 w-24" delayMs={idx * 70 + 90} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function RouterStatusSkeleton() {
-  return (
-    <div aria-label="Loading gateway" aria-busy="true" className="space-y-3">
-      {['w-20', 'w-24', 'w-20', 'w-16'].map((w, idx) => (
-        <div key={idx} className="flex justify-between gap-3">
-          <ShimmerBlock className="h-3 w-14" delayMs={idx * 60} />
-          <ShimmerBlock className={`h-3 ${w}`} delayMs={idx * 60 + 40} />
-        </div>
-      ))}
     </div>
   );
 }

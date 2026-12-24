@@ -45,12 +45,10 @@ interface DeviceTableProps {
   schedules: DeviceSchedule[];
   activities: ActivityEvent[];
   source: DataSource;
-  arpMethod: string | null;
   authStatus: AuthStatus;
   backendOnline: boolean | null;
   hasCompletedFirstScan: boolean;
   isScanning: boolean;
-  lastScan: string | null;
   error: string | null;
   routerMessage: string;
   warnings: string[];
@@ -106,13 +104,6 @@ function ipToNumber(ip: string): number {
   return ((nums[0] * 256 + nums[1]) * 256 + nums[2]) * 256 + nums[3];
 }
 
-function formatTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -155,7 +146,6 @@ export function DeviceTable({
   backendOnline,
   hasCompletedFirstScan,
   isScanning,
-  lastScan,
   error,
   routerMessage,
   warnings,
@@ -393,8 +383,8 @@ export function DeviceTable({
   return (
     <section className="apple-card overflow-hidden flex flex-col">
       {/* Underline Tabs + Export */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-6 border-b border-[#e0e0e0] dark:border-white/[0.1]">
-        <div className="flex items-center gap-6 overflow-x-auto">
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-6 border-b border-[#e0e0e0] dark:border-white/[0.1]">
+        <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar min-w-0">
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
@@ -402,7 +392,7 @@ export function DeviceTable({
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`py-4 text-[14px] tracking-[-0.224px] border-b-2 transition-colors whitespace-nowrap ${
+                className={`py-3.5 sm:py-4 text-[13px] sm:text-[14px] tracking-[-0.224px] border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'border-[#0066cc] dark:border-[#2997ff] text-[#1d1d1f] dark:text-white font-semibold'
                     : 'border-transparent text-[#7a7a7a] dark:text-[#cccccc]/75 hover:text-[#1d1d1f] dark:hover:text-white font-normal'
@@ -410,7 +400,7 @@ export function DeviceTable({
               >
                 {tab.label}
                 {tab.count > 0 && (
-                  <span className="ml-1.5 text-[12px] font-mono tabular-nums text-[#7a7a7a] dark:text-[#cccccc]/60 font-normal">
+                  <span className="ml-1.5 text-[11px] sm:text-[12px] font-mono tabular-nums text-[#7a7a7a] dark:text-[#cccccc]/60 font-normal">
                     {tab.count}
                   </span>
                 )}
@@ -435,18 +425,20 @@ export function DeviceTable({
                 ? offlineDevices.length === 0
                 : filteredDevices.length === 0
           }
-          className="inline-flex items-center gap-1.5 text-[12px] apple-link disabled:opacity-35 py-2"
+          aria-label="Export CSV"
+          title="Export CSV"
+          className="inline-flex items-center gap-1.5 text-[12px] apple-link disabled:opacity-35 py-2 shrink-0"
         >
           <Download className="w-3.5 h-3.5" />
-          Export CSV
+          <span className="hidden sm:inline">Export CSV</span>
         </button>
       </div>
 
       {/* Subtle ARP notice */}
       {activeTab === 'live' && backendOnline && source === 'arp' && devices.length > 0 && (
-        <div className="px-6 py-2.5 bg-[#f5f5f7] dark:bg-[#252527] border-b border-[#e0e0e0] dark:border-white/[0.08] flex items-center justify-between gap-3 text-[12px] text-[#333333] dark:text-[#cccccc]">
-          <span className="truncate">
-            Using local ARP discovery — sign in to your router for bands and signal strength.
+        <div className="px-4 sm:px-6 py-2 bg-[#f5f5f7] dark:bg-[#252527] border-b border-[#e0e0e0] dark:border-white/[0.08] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]">
+          <span className="sm:truncate">
+            Local ARP mode — sign in to your router for bands and signal.
           </span>
           <button type="button" onClick={onOpenSettings} className="apple-link shrink-0 font-semibold">
             Sign in
@@ -454,33 +446,33 @@ export function DeviceTable({
         </div>
       )}
 
-      {/* Pill Search Input + Configurator Option Chip Filters */}
+      {/* Search + Segmented Filter */}
       {activeTab === 'live' && (
-        <div className="border-b border-[#e0e0e0] dark:border-white/[0.1]">
-          <div className="px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-3.5 h-3.5 text-[#7a7a7a] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="border-b border-[#f0f0f0] dark:border-white/[0.08]">
+          <div className="px-4 sm:px-6 py-3 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+            <div className="relative w-full sm:flex-1 sm:max-w-sm lg:max-w-md xl:max-w-lg">
+              <Search className="w-3.5 h-3.5 text-[#7a7a7a] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search devices… ( / )"
-                className="apple-search-input w-full pl-10 pr-9 text-[14px]"
+                placeholder="Search devices…  /"
+                className="apple-search-input w-full pl-9 pr-8 text-[13px]"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-0.5 rounded-full bg-[#f5f5f7] dark:bg-[#252527] overflow-x-auto no-scrollbar max-w-full shrink-0">
               {FILTER_OPTIONS.map((opt) => {
                 const active = activeFilter === opt.key;
                 return (
@@ -488,10 +480,10 @@ export function DeviceTable({
                     key={opt.key}
                     type="button"
                     onClick={() => setActiveFilter(opt.key)}
-                    className={`px-4 py-1.5 rounded-full text-[13px] tracking-[-0.224px] bg-white dark:bg-[#252527] text-[#1d1d1f] dark:text-white transition-transform active:scale-[0.95] ${
+                    className={`px-3 sm:px-3.5 py-1.5 rounded-full text-[12px] tracking-[-0.12px] whitespace-nowrap transition-colors shrink-0 ${
                       active
-                        ? 'border-2 border-[#0071e3] dark:border-[#2997ff] font-semibold'
-                        : 'border border-[#e0e0e0] dark:border-white/[0.14] font-normal'
+                        ? 'bg-white dark:bg-[#3a3a3d] text-[#1d1d1f] dark:text-white font-semibold'
+                        : 'text-[#7a7a7a] dark:text-[#cccccc]/80 hover:text-[#1d1d1f] dark:hover:text-white font-normal'
                     }`}
                   >
                     {opt.label}
@@ -509,7 +501,7 @@ export function DeviceTable({
                 exit={{ opacity: 0, height: 0 }}
                 className="overflow-hidden bg-[#272729] text-white"
               >
-                <div className="px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
                   <span>{selectedList.length} selected</span>
                   <div className="flex items-center gap-4">
                     <button
@@ -564,44 +556,80 @@ export function DeviceTable({
       {/* TAB: OFFLINE */}
       {activeTab === 'offline' ? (
         offlineDevices.length === 0 ? (
-          <div className="px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+          <div className="px-4 sm:px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
             No offline devices recorded yet.
           </div>
         ) : (
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse min-w-[680px]">
-              <thead>
-                <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
-                  <th className="py-3.5 px-6">Device</th>
-                  <th className="py-3.5 px-3">Brand</th>
-                  <th className="py-3.5 px-3">Last IP / MAC</th>
-                  <th className="py-3.5 px-3">First Seen</th>
-                  <th className="py-3.5 px-3">Last Seen</th>
-                  <th className="py-3.5 px-6 text-right" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[14px]">
-                {offlineDevices.map((dev) => (
-                  <tr key={dev.mac} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c] transition-colors">
-                    <td className="py-4 px-6 font-semibold text-[#1d1d1f] dark:text-white">
+          <>
+            <div className="hidden md:block overflow-x-auto flex-1">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
+                    <th className="py-3.5 px-6">Device</th>
+                    <th className="py-3.5 px-3">Brand</th>
+                    <th className="py-3.5 px-3">Last IP / MAC</th>
+                    <th className="py-3.5 px-3 hidden lg:table-cell">First Seen</th>
+                    <th className="py-3.5 px-3">Last Seen</th>
+                    <th className="py-3.5 px-6 text-right" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[14px]">
+                  {offlineDevices.map((dev) => (
+                    <tr key={dev.mac} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c] transition-colors">
+                      <td className="py-4 px-6 font-semibold text-[#1d1d1f] dark:text-white">
+                        {dev.nickname || dev.name}
+                      </td>
+                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">{brandLabel(dev)}</td>
+                      <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 whitespace-nowrap">
+                        {dev.ip} · {dev.mac}
+                      </td>
+                      <td className="py-4 px-3 hidden lg:table-cell font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70 whitespace-nowrap">
+                        {formatDateTime(dev.firstSeen)}
+                      </td>
+                      <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70 whitespace-nowrap">
+                        {formatDateTime(dev.lastSeen)}
+                      </td>
+                      <td className="py-4 px-6 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onToggleTrusted(dev.mac, !dev.trusted)}
+                          aria-label={dev.trusted ? 'Remove trust' : 'Mark trusted'}
+                          className="p-1.5 text-[#7a7a7a] hover:text-[#0066cc] dark:hover:text-[#2997ff] transition-colors"
+                        >
+                          <Star className={`w-3.5 h-3.5 ${dev.trusted ? 'text-[#0066cc] dark:text-[#2997ff] fill-current' : ''}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenDetails(dev)}
+                          aria-label="Details"
+                          className="p-1.5 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white transition-colors ml-1"
+                        >
+                          <Info className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="md:hidden divide-y divide-[#f0f0f0] dark:divide-white/[0.06]">
+              {offlineDevices.map((dev) => (
+                <div key={dev.mac} className="p-4 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenDetails(dev)}
+                      className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white text-left truncate"
+                    >
                       {dev.nickname || dev.name}
-                    </td>
-                    <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">{brandLabel(dev)}</td>
-                    <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
-                      {dev.ip} · {dev.mac}
-                    </td>
-                    <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-                      {formatDateTime(dev.firstSeen)}
-                    </td>
-                    <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-                      {formatDateTime(dev.lastSeen)}
-                    </td>
-                    <td className="py-4 px-6 text-right whitespace-nowrap">
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => onToggleTrusted(dev.mac, !dev.trusted)}
                         aria-label={dev.trusted ? 'Remove trust' : 'Mark trusted'}
-                        className="p-1.5 text-[#7a7a7a] hover:text-[#0066cc] dark:hover:text-[#2997ff] transition-colors"
+                        className="p-1.5 text-[#7a7a7a]"
                       >
                         <Star className={`w-3.5 h-3.5 ${dev.trusted ? 'text-[#0066cc] dark:text-[#2997ff] fill-current' : ''}`} />
                       </button>
@@ -609,139 +637,191 @@ export function DeviceTable({
                         type="button"
                         onClick={() => onOpenDetails(dev)}
                         aria-label="Details"
-                        className="p-1.5 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white transition-colors ml-1"
+                        className="p-1.5 text-[#7a7a7a]"
                       >
                         <Info className="w-3.5 h-3.5" />
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </div>
+                  <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 font-mono truncate">
+                    {dev.ip} · {dev.mac}
+                  </p>
+                  <p className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/65">
+                    {brandLabel(dev) !== '—' ? `${brandLabel(dev)} · ` : ''}Last seen {formatDateTime(dev.lastSeen)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </>
         )
       ) : activeTab === 'blocklist' ? (
         activeBlocklist.length === 0 ? (
-          <div className="px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+          <div className="px-4 sm:px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
             No blocked devices.
           </div>
         ) : (
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse min-w-[600px]">
-              <thead>
-                <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
-                  <th className="py-3.5 px-6">Device</th>
-                  <th className="py-3.5 px-3">Brand</th>
-                  <th className="py-3.5 px-3">MAC</th>
-                  <th className="py-3.5 px-3">Status</th>
-                  <th className="py-3.5 px-6 text-right" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[14px]">
-                {activeBlocklist.map((dev) => (
-                  <tr key={dev.mac} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]">
-                    <td className="py-4 px-6 font-semibold text-[#1d1d1f] dark:text-white">
-                      {dev.nickname || dev.name}
-                    </td>
-                    <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">{brandLabel(dev)}</td>
-                    <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a]">{dev.mac}</td>
-                    <td className="py-4 px-3 text-[13px] font-semibold text-rose-600 dark:text-rose-400">{dev.status}</td>
-                    <td className="py-4 px-6 text-right">
-                      <button
-                        type="button"
-                        disabled={actionPendingMac === dev.mac}
-                        onClick={() => onToggleBlock(dev, 'unblock')}
-                        className="apple-link text-[13px]"
-                      >
-                        Unblock
-                      </button>
-                    </td>
+          <>
+            <div className="hidden md:block overflow-x-auto flex-1">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
+                    <th className="py-3.5 px-6">Device</th>
+                    <th className="py-3.5 px-3">Brand</th>
+                    <th className="py-3.5 px-3">MAC</th>
+                    <th className="py-3.5 px-3">Status</th>
+                    <th className="py-3.5 px-6 text-right" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[14px]">
+                  {activeBlocklist.map((dev) => (
+                    <tr key={dev.mac} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]">
+                      <td className="py-4 px-6 font-semibold text-[#1d1d1f] dark:text-white">
+                        {dev.nickname || dev.name}
+                      </td>
+                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">{brandLabel(dev)}</td>
+                      <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a]">{dev.mac}</td>
+                      <td className="py-4 px-3 text-[13px] font-semibold text-rose-600 dark:text-rose-400">{dev.status}</td>
+                      <td className="py-4 px-6 text-right">
+                        <button
+                          type="button"
+                          disabled={actionPendingMac === dev.mac}
+                          onClick={() => onToggleBlock(dev, 'unblock')}
+                          className="apple-link text-[13px]"
+                        >
+                          Unblock
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="md:hidden divide-y divide-[#f0f0f0] dark:divide-white/[0.06]">
+              {activeBlocklist.map((dev) => (
+                <div key={dev.mac} className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white truncate">
+                      {dev.nickname || dev.name}
+                    </p>
+                    <p className="text-[12px] font-mono text-[#7a7a7a] truncate">{dev.mac}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionPendingMac === dev.mac}
+                    onClick={() => onToggleBlock(dev, 'unblock')}
+                    className="apple-link text-[13px] shrink-0"
+                  >
+                    Unblock
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
         )
       ) : activeTab === 'schedules' ? (
         schedules.length === 0 ? (
-          <div className="px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+          <div className="px-4 sm:px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
             No active schedules. Add one from any device&apos;s details modal.
           </div>
         ) : (
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse min-w-[600px]">
-              <thead>
-                <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
-                  <th className="py-3.5 px-6">Device</th>
-                  <th className="py-3.5 px-3">Type</th>
-                  <th className="py-3.5 px-3">Window</th>
-                  <th className="py-3.5 px-6 text-right" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[14px]">
-                {schedules.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]">
-                    <td className="py-4 px-6">
-                      <span className="font-semibold text-[#1d1d1f] dark:text-white">{s.label}</span>
-                      <span className="block font-mono text-[12px] text-[#7a7a7a]">{s.mac}</span>
-                    </td>
-                    <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">
-                      {s.kind === 'timed_pause' ? 'Timed pause' : 'Daily block'}
-                    </td>
-                    <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
-                      {s.kind === 'timed_pause'
-                        ? `Resumes in ${formatRemaining(s.resumeAt)}`
-                        : `${s.startHHMM} – ${s.endHHMM}`}
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSchedule(s.id)}
-                        aria-label="Delete schedule"
-                        className="p-1.5 text-[#7a7a7a] hover:text-rose-600 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+          <>
+            <div className="hidden md:block overflow-x-auto flex-1">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
+                    <th className="py-3.5 px-6">Device</th>
+                    <th className="py-3.5 px-3">Type</th>
+                    <th className="py-3.5 px-3">Window</th>
+                    <th className="py-3.5 px-6 text-right" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[14px]">
+                  {schedules.map((s) => (
+                    <tr key={s.id} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c]">
+                      <td className="py-4 px-6">
+                        <span className="font-semibold text-[#1d1d1f] dark:text-white">{s.label}</span>
+                        <span className="block font-mono text-[12px] text-[#7a7a7a]">{s.mac}</span>
+                      </td>
+                      <td className="py-4 px-3 text-[#333333] dark:text-[#cccccc]">
+                        {s.kind === 'timed_pause' ? 'Timed pause' : 'Daily block'}
+                      </td>
+                      <td className="py-4 px-3 font-mono text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
+                        {s.kind === 'timed_pause'
+                          ? `Resumes in ${formatRemaining(s.resumeAt)}`
+                          : `${s.startHHMM} – ${s.endHHMM}`}
+                      </td>
+                      <td className="py-4 px-6 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSchedule(s.id)}
+                          aria-label="Delete schedule"
+                          className="p-1.5 text-[#7a7a7a] hover:text-rose-600 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="md:hidden divide-y divide-[#f0f0f0] dark:divide-white/[0.06]">
+              {schedules.map((s) => (
+                <div key={s.id} className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white truncate">{s.label}</p>
+                    <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
+                      {s.kind === 'timed_pause' ? `Resumes in ${formatRemaining(s.resumeAt)}` : `Daily ${s.startHHMM} – ${s.endHHMM}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSchedule(s.id)}
+                    aria-label="Delete schedule"
+                    className="p-2 text-[#7a7a7a] hover:text-rose-600 shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
         )
       ) : activeTab === 'activity' ? (
         <div className="flex flex-col flex-1">
-          <div className="px-6 py-4 border-b border-[#e0e0e0] dark:border-white/[0.1] space-y-3">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-3.5 h-3.5 text-[#7a7a7a] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-[#f0f0f0] dark:border-white/[0.08] space-y-2.5 sm:space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+              <div className="relative w-full sm:flex-1 sm:max-w-sm lg:max-w-md xl:max-w-lg">
+                <Search className="w-3.5 h-3.5 text-[#7a7a7a] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={activitySearch}
                   onChange={(e) => setActivitySearch(e.target.value)}
-                  placeholder="Search events, device name, IP, or MAC…"
-                  className="apple-search-input w-full pl-10 pr-9 text-[14px]"
+                  placeholder="Search events, IP, or MAC…"
+                  className="apple-search-input w-full pl-9 pr-8 text-[13px]"
                 />
                 {activitySearch && (
                   <button
                     type="button"
                     onClick={() => setActivitySearch('')}
                     aria-label="Clear activity search"
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center justify-between sm:justify-end gap-3">
                 <select
                   value={activityDeviceFilter}
                   onChange={(e) => setActivityDeviceFilter(e.target.value)}
                   aria-label="Filter activity by device"
-                  className="apple-input px-3 py-1.5 text-[13px] max-w-[230px]"
+                  className="apple-input px-3 py-1.5 text-[12px] flex-1 sm:flex-none sm:max-w-[240px]"
                 >
-                  <option value="ALL">All connected &amp; past devices</option>
+                  <option value="ALL">All devices</option>
                   {deviceDirectory.map((d) => (
                     <option key={d.mac} value={d.mac}>
                       {d.label}
@@ -752,7 +832,7 @@ export function DeviceTable({
                   <button
                     type="button"
                     onClick={onClearActivities}
-                    className="text-[12px] apple-link px-1"
+                    className="text-[12px] apple-link shrink-0"
                   >
                     Clear log
                   </button>
@@ -760,7 +840,7 @@ export function DeviceTable({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-0.5 rounded-full bg-[#f5f5f7] dark:bg-[#252527] overflow-x-auto no-scrollbar max-w-full">
               {(
                 [
                   { key: 'all', label: 'All' },
@@ -777,10 +857,10 @@ export function DeviceTable({
                     key={opt.key}
                     type="button"
                     onClick={() => setActivityTypeFilter(opt.key)}
-                    className={`px-3.5 py-1 rounded-full text-[12px] bg-white dark:bg-[#252527] text-[#1d1d1f] dark:text-white transition-transform active:scale-[0.95] ${
+                    className={`px-3 py-1 rounded-full text-[12px] whitespace-nowrap transition-colors shrink-0 ${
                       active
-                        ? 'border-2 border-[#0071e3] dark:border-[#2997ff] font-semibold'
-                        : 'border border-[#e0e0e0] dark:border-white/[0.14] font-normal'
+                        ? 'bg-white dark:bg-[#3a3a3d] text-[#1d1d1f] dark:text-white font-semibold'
+                        : 'text-[#7a7a7a] dark:text-[#cccccc]/80 hover:text-[#1d1d1f] dark:hover:text-white font-normal'
                     }`}
                   >
                     {opt.label}
@@ -791,78 +871,126 @@ export function DeviceTable({
           </div>
 
           {filteredActivities.length === 0 ? (
-            <div className="px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+            <div className="px-4 sm:px-6 py-16 text-center text-[14px] text-[#7a7a7a] dark:text-[#cccccc]/70">
               No matching activity events recorded yet.
             </div>
           ) : (
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-left border-collapse min-w-[680px]">
-                <thead>
-                  <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
-                    <th className="py-3.5 px-6">Event</th>
-                    <th className="py-3.5 px-3">Device</th>
-                    <th className="py-3.5 px-3">Details</th>
-                    <th className="py-3.5 px-6 text-right">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[13px]">
-                  {filteredActivities.map((ev) => {
-                    const matchedDevice = ev.mac ? deviceByMac.get(ev.mac.toUpperCase()) : undefined;
-                    const devLabel = matchedDevice
-                      ? matchedDevice.nickname || matchedDevice.name
-                      : ev.deviceName || ev.mac || 'Router / System';
-                    return (
-                      <tr key={ev.id} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c] transition-colors">
-                        <td className="py-3.5 px-6">
-                          <div className="flex items-center gap-2.5 min-w-[200px]">
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                ev.type === 'join'
-                                  ? 'bg-[#0066cc] dark:bg-[#2997ff]'
-                                  : ev.type === 'change'
-                                    ? 'bg-indigo-500 dark:bg-indigo-400'
-                                    : ev.type === 'action'
-                                      ? 'bg-[#1d1d1f] dark:bg-white'
-                                      : ev.type === 'warning'
-                                        ? 'bg-amber-500'
-                                        : ev.type === 'error'
-                                          ? 'bg-rose-500'
-                                          : 'bg-[#7a7a7a] dark:bg-[#cccccc]'
-                              }`}
-                            />
-                            <span className="text-[#1d1d1f] dark:text-white">{ev.title}</span>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          {matchedDevice ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenDetails(matchedDevice)}
-                              className="apple-link text-left font-semibold truncate max-w-[180px] block"
-                            >
-                              {devLabel}
-                            </button>
-                          ) : (
-                            <span className="text-[#333333] dark:text-[#cccccc]">{devLabel}</span>
-                          )}
-                          {ev.mac && (
-                            <span className="block font-mono text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-                              {ev.mac}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-3 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 max-w-[280px] truncate">
-                          {ev.detail || '—'}
-                        </td>
-                        <td className="py-3.5 px-6 text-right font-mono tabular-nums text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 whitespace-nowrap">
+            <>
+              <div className="hidden md:block overflow-x-auto flex-1">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
+                      <th className="py-3.5 px-6">Event</th>
+                      <th className="py-3.5 px-3">Device</th>
+                      <th className="py-3.5 px-3">Details</th>
+                      <th className="py-3.5 px-6 text-right">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] text-[13px]">
+                    {filteredActivities.map((ev) => {
+                      const matchedDevice = ev.mac ? deviceByMac.get(ev.mac.toUpperCase()) : undefined;
+                      const devLabel = matchedDevice
+                        ? matchedDevice.nickname || matchedDevice.name
+                        : ev.deviceName || ev.mac || 'Router / System';
+                      return (
+                        <tr key={ev.id} className="hover:bg-[#f5f5f7] dark:hover:bg-[#2a2a2c] transition-colors">
+                          <td className="py-3.5 px-6">
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                  ev.type === 'join'
+                                    ? 'bg-[#0066cc] dark:bg-[#2997ff]'
+                                    : ev.type === 'change'
+                                      ? 'bg-indigo-500 dark:bg-indigo-400'
+                                      : ev.type === 'action'
+                                        ? 'bg-[#1d1d1f] dark:bg-white'
+                                        : ev.type === 'warning'
+                                          ? 'bg-amber-500'
+                                          : ev.type === 'error'
+                                            ? 'bg-rose-500'
+                                            : 'bg-[#7a7a7a] dark:bg-[#cccccc]'
+                                }`}
+                              />
+                              <span className="text-[#1d1d1f] dark:text-white">{ev.title}</span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3">
+                            {matchedDevice ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenDetails(matchedDevice)}
+                                className="apple-link text-left font-semibold truncate max-w-[200px] block"
+                              >
+                                {devLabel}
+                              </button>
+                            ) : (
+                              <span className="text-[#333333] dark:text-[#cccccc]">{devLabel}</span>
+                            )}
+                            {ev.mac && (
+                              <span className="block font-mono text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+                                {ev.mac}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-3 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 max-w-[260px] xl:max-w-[440px] 2xl:max-w-[560px] truncate">
+                            {ev.detail || '—'}
+                          </td>
+                          <td className="py-3.5 px-6 text-right font-mono tabular-nums text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 whitespace-nowrap">
+                            {formatDateTime(ev.timestamp)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="md:hidden divide-y divide-[#f0f0f0] dark:divide-white/[0.06]">
+                {filteredActivities.map((ev) => {
+                  const matchedDevice = ev.mac ? deviceByMac.get(ev.mac.toUpperCase()) : undefined;
+                  const devLabel = matchedDevice
+                    ? matchedDevice.nickname || matchedDevice.name
+                    : ev.deviceName || ev.mac || 'System';
+                  return (
+                    <div key={ev.id} className="p-4 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              ev.type === 'join'
+                                ? 'bg-[#0066cc] dark:bg-[#2997ff]'
+                                : ev.type === 'change'
+                                  ? 'bg-indigo-500 dark:bg-indigo-400'
+                                  : ev.type === 'action'
+                                    ? 'bg-[#1d1d1f] dark:bg-white'
+                                    : ev.type === 'warning'
+                                      ? 'bg-amber-500'
+                                      : ev.type === 'error'
+                                        ? 'bg-rose-500'
+                                        : 'bg-[#7a7a7a] dark:bg-[#cccccc]'
+                            }`}
+                          />
+                          <span className="text-[13px] text-[#1d1d1f] dark:text-white truncate">{ev.title}</span>
+                        </div>
+                        <span className="text-[11px] font-mono tabular-nums text-[#7a7a7a] shrink-0">
                           {formatDateTime(ev.timestamp)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </span>
+                      </div>
+                      <div className="pl-3.5 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 truncate">
+                        {matchedDevice ? (
+                          <button type="button" onClick={() => onOpenDetails(matchedDevice)} className="apple-link">
+                            {devLabel}
+                          </button>
+                        ) : (
+                          devLabel
+                        )}
+                        {ev.detail ? ` · ${ev.detail}` : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       ) : showFullSkeleton ? (
@@ -920,9 +1048,9 @@ export function DeviceTable({
         </div>
       ) : (
         <>
-          {/* Clean Desktop Table */}
-          <div className="hidden md:block overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse min-w-[780px]">
+          {/* Clean Desktop Table (lg+) */}
+          <div className="hidden lg:block overflow-x-auto flex-1">
+            <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#e0e0e0] dark:border-white/[0.1] text-[12px] font-semibold tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]">
                   <th className="py-3.5 pl-6 pr-2 w-9">
@@ -936,7 +1064,7 @@ export function DeviceTable({
                   </th>
                   <th className="py-3.5 px-3">
                     <button type="button" onClick={() => toggleSort('name')} className="inline-flex items-center gap-1 hover:text-[#1d1d1f] dark:hover:text-white">
-                      Device Name <SortCaret active={sortKey === 'name'} dir={sortDir} />
+                      Device <SortCaret active={sortKey === 'name'} dir={sortDir} />
                     </button>
                   </th>
                   <th className="py-3.5 px-3">
@@ -946,10 +1074,10 @@ export function DeviceTable({
                   </th>
                   <th className="py-3.5 px-3">
                     <button type="button" onClick={() => toggleSort('ip')} className="inline-flex items-center gap-1 hover:text-[#1d1d1f] dark:hover:text-white">
-                      IP Address <SortCaret active={sortKey === 'ip'} dir={sortDir} />
+                      IP <SortCaret active={sortKey === 'ip'} dir={sortDir} />
                     </button>
                   </th>
-                  <th className="py-3.5 px-3">MAC Address</th>
+                  <th className="py-3.5 px-3">MAC</th>
                   <th className="py-3.5 px-3">
                     <button type="button" onClick={() => toggleSort('band')} className="inline-flex items-center gap-1 hover:text-[#1d1d1f] dark:hover:text-white">
                       Band <SortCaret active={sortKey === 'band'} dir={sortDir} />
@@ -1096,7 +1224,7 @@ export function DeviceTable({
 
                         {/* Brand */}
                         <td
-                          className="py-4 px-3 text-[#333333] dark:text-[#cccccc] max-w-[190px] truncate"
+                          className="py-4 px-3 text-[#333333] dark:text-[#cccccc] max-w-[160px] xl:max-w-[240px] 2xl:max-w-[320px] truncate"
                           title={`${device.brand || 'Unknown'} · ${device.vendor}`}
                         >
                           {brand}
@@ -1164,7 +1292,7 @@ export function DeviceTable({
                                   ) : (
                                     <ShieldBan className="w-3.5 h-3.5" />
                                   )}
-                                  <span className="hidden xl:inline">{isBlocked ? 'Unblock' : 'Block'}</span>
+                                  <span className="hidden lg:inline">{isBlocked ? 'Unblock' : 'Block'}</span>
                                 </button>
 
                                 <button
@@ -1197,8 +1325,8 @@ export function DeviceTable({
             </table>
           </div>
 
-          {/* Mobile Cards */}
-          <div className="md:hidden divide-y divide-[#f0f0f0] dark:divide-white/[0.06] flex-1">
+          {/* Mobile (1-col) & Tablet (2-col) Grid */}
+          <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 flex-1">
             {filteredDevices.map((device) => {
               const displayName = device.nickname || device.name;
               const isBlocked = device.status === 'Blocked';
@@ -1209,18 +1337,27 @@ export function DeviceTable({
               return (
                 <div
                   key={device.mac}
-                  className={`p-5 space-y-2.5 ${
+                  className={`border-b border-[#f0f0f0] dark:border-white/[0.06] md:odd:border-r p-4 sm:p-5 space-y-2.5 flex flex-col justify-between ${
                     device.isNew && !device.trusted ? 'border-l-2 border-l-[#0071e3]' : ''
                   } ${isPending ? 'row-pending-shimmer' : ''}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <DeviceIcon type={device.type} className="w-4 h-4 text-[#7a7a7a] shrink-0" />
+                      <DeviceIcon
+                        type={device.type}
+                        className={`w-4 h-4 shrink-0 ${
+                          isBlocked
+                            ? 'text-rose-500'
+                            : isPaused
+                              ? 'text-amber-500'
+                              : 'text-[#7a7a7a] dark:text-[#cccccc]'
+                        }`}
+                      />
                       <div className="min-w-0">
                         <button
                           type="button"
                           onClick={() => onOpenDetails(device)}
-                          className="text-[15px] font-semibold text-[#1d1d1f] dark:text-white truncate block text-left"
+                          className="text-[14px] sm:text-[15px] font-semibold text-[#1d1d1f] dark:text-white truncate block text-left"
                         >
                           {displayName}
                         </button>
@@ -1236,8 +1373,13 @@ export function DeviceTable({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 text-[12px]">
-                    <span className="font-mono text-[#7a7a7a] truncate">{device.mac}</span>
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="min-w-0 flex items-center gap-3">
+                      <span className="font-mono text-[#7a7a7a] truncate">{device.mac}</span>
+                      <span className="hidden sm:inline-flex shrink-0">
+                        <SignalBars signal={device.signal} band={device.band} />
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
                       {!device.isGateway && (
                         <>
                           <button
@@ -1245,18 +1387,18 @@ export function DeviceTable({
                             disabled={isPending}
                             onClick={() => handleBlockClick(device)}
                             aria-label={isBlocked ? 'Unblock' : 'Block'}
-                            className="apple-link p-1"
+                            className="apple-link p-2 -m-0.5 rounded-full"
                           >
-                            {isBlocked ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldBan className="w-3.5 h-3.5" />}
+                            {isBlocked ? <ShieldCheck className="w-4 h-4" /> : <ShieldBan className="w-4 h-4" />}
                           </button>
                           <button
                             type="button"
                             disabled={isPending}
                             onClick={() => handlePauseClick(device)}
                             aria-label={isBlocked || isPaused ? 'Resume' : 'Pause'}
-                            className="p-1 text-[#7a7a7a]"
+                            className="p-2 -m-0.5 rounded-full text-[#7a7a7a]"
                           >
-                            {isBlocked || isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                            {isBlocked || isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
                           </button>
                         </>
                       )}
@@ -1264,9 +1406,9 @@ export function DeviceTable({
                         type="button"
                         onClick={() => onOpenDetails(device)}
                         aria-label="Details"
-                        className="p-1 text-[#7a7a7a]"
+                        className="p-2 -m-0.5 rounded-full text-[#7a7a7a]"
                       >
-                        <Info className="w-3.5 h-3.5" />
+                        <Info className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -1292,12 +1434,6 @@ export function DeviceTable({
               </button>
             </div>
           )}
-
-          {/* Quiet Footer */}
-          <div className="px-6 py-3 border-t border-[#f0f0f0] dark:border-white/[0.06] flex items-center justify-between gap-2 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-            <span>{isScanning ? 'Refreshing…' : source === 'router' ? 'Router direct' : 'Local ARP'}</span>
-            <span className="font-mono tabular-nums">{formatTime(lastScan)}</span>
-          </div>
         </>
       )}
     </section>

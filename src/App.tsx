@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityLog } from './components/ActivityLog';
 import { DeviceDetailsModal } from './components/DeviceDetailsModal';
 import { DeviceTable } from './components/DeviceTable';
 import { Header } from './components/Header';
-import { KpiCards } from './components/KpiCards';
-import { NetworkTrendChart } from './components/NetworkTrendChart';
+import { NetworkOverview } from './components/NetworkOverview';
 import { PinLockScreen } from './components/PinLockScreen';
-import { RouterStatusCard } from './components/RouterStatusCard';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastContainer } from './components/ToastContainer';
 import { useNetworkData } from './hooks/useNetworkData';
@@ -99,10 +96,9 @@ export function App() {
   const gatewayIp = network.routerInfo?.ip || network.health?.routerIp || '192.168.1.1';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f5f5f7] dark:bg-[#1d1d1f]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#f5f5f7] dark:bg-[#1d1d1f]">
       <Header
         connectionState={network.connectionState}
-        source={network.source}
         routerIp={gatewayIp}
         routerLabel={
           network.routerInfo?.ssid ||
@@ -123,9 +119,9 @@ export function App() {
         onOpenSettings={() => openSettings('router')}
       />
 
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-6 sm:py-8 space-y-6">
+      <main className="flex-1 w-full max-w-[1920px] mx-auto px-3 sm:px-5 md:px-6 lg:px-8 xl:px-10 2xl:px-12 pt-4 sm:pt-6 pb-8 sm:pb-10 space-y-4 sm:space-y-5">
         {network.lockoutCooldownSec > 0 && (
-          <div className="apple-card border-[#0066cc]/30 dark:border-[#2997ff]/30 px-5 py-3 text-[13px] text-[#1d1d1f] dark:text-white flex items-center justify-between gap-3">
+          <div className="rounded-[12px] bg-[#0066cc]/[0.08] dark:bg-[#2997ff]/[0.12] px-4 py-2.5 text-[13px] text-[#1d1d1f] dark:text-white flex items-center justify-between gap-3">
             <span>Router login lockout active — automatic login paused.</span>
             <span className="font-mono tabular-nums font-semibold text-[#0066cc] dark:text-[#2997ff] shrink-0">
               {network.lockoutCooldownSec}s
@@ -133,8 +129,7 @@ export function App() {
           </div>
         )}
 
-        <KpiCards
-          total={network.kpis.total}
+        <NetworkOverview
           online={network.kpis.online}
           blocked={network.kpis.blocked}
           band5={network.kpis.band5}
@@ -143,77 +138,47 @@ export function App() {
           unknownBand={network.kpis.unknownBand}
           source={network.source}
           lastScan={network.lastScan}
+          authStatus={network.authStatus}
+          routerInfo={network.routerInfo}
+          wifiSettings={network.wifiSettings}
+          wifiLoading={network.wifiSettingsLoading}
           isLoading={isInitialLoading}
-          isScanning={network.isScanning}
+          onOpenSettings={() => openSettings('router')}
+          onOpenWifiSettings={() => openSettings('wifi')}
+          onRefreshWifi={() => void network.fetchWifiSettings().catch(() => undefined)}
+          onNotify={network.pushToast}
         />
 
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <div className="xl:col-span-8 2xl:col-span-9 min-w-0">
-            <DeviceTable
-              devices={network.devices}
-              offlineDevices={network.offlineDevices}
-              activeBlocklist={network.activeBlocklist}
-              schedules={network.schedules}
-              activities={network.activities}
-              source={network.source}
-              arpMethod={network.arpMethod}
-              authStatus={network.authStatus}
-              backendOnline={network.backendOnline}
-              hasCompletedFirstScan={network.hasCompletedFirstScan}
-              isScanning={network.isScanning}
-              lastScan={network.lastScan}
-              error={network.error}
-              routerMessage={network.routerMessage}
-              warnings={network.warnings}
-              actionPendingMac={network.actionPendingMac}
-              searchInputRef={searchInputRef}
-              onUpdateNickname={network.updateNickname}
-              onToggleTrusted={(mac, trusted) => void network.toggleTrusted(mac, trusted)}
-              onToggleBlock={(device, action) => void network.toggleDeviceAccess(device, action)}
-              onBulkAction={(macs, action) => void network.bulkToggleAccess(macs, action)}
-              onDeleteSchedule={(id) => void network.deleteSchedule(id)}
-              onClearActivities={() => void network.clearActivities()}
-              onExportActivities={handleExportActivities}
-              onOpenDetails={(device) => setSelectedMac(device.mac)}
-              onExportCsv={handleExportCsv}
-              onOpenSettings={() => openSettings('router')}
-              onRetryScan={() => void network.scanDevices(true)}
-              onNotify={network.pushToast}
-            />
-          </div>
-
-          <aside className="xl:col-span-4 2xl:col-span-3 space-y-6 min-w-0">
-            <ActivityLog
-              activities={network.activities}
-              isLoading={isInitialLoading}
-              onClear={() => void network.clearActivities()}
-            />
-            <RouterStatusCard
-              routerInfo={network.routerInfo}
-              wifiSettings={network.wifiSettings}
-              wifiLoading={network.wifiSettingsLoading}
-              authStatus={network.authStatus}
-              health={network.health}
-              source={network.source}
-              arpMethod={network.arpMethod}
-              scraperMethod={network.scraperMethod}
-              isLoading={isInitialLoading && !network.health}
-              isScanning={network.isScanning}
-              onOpenSettings={() => openSettings('router')}
-              onOpenWifiSettings={() => openSettings('wifi')}
-              onRefreshWifi={() => void network.fetchWifiSettings().catch(() => undefined)}
-              onNotify={network.pushToast}
-            />
-            <NetworkTrendChart points={network.metricsHistory} />
-          </aside>
-        </div>
+        <DeviceTable
+          devices={network.devices}
+          offlineDevices={network.offlineDevices}
+          activeBlocklist={network.activeBlocklist}
+          schedules={network.schedules}
+          activities={network.activities}
+          source={network.source}
+          authStatus={network.authStatus}
+          backendOnline={network.backendOnline}
+          hasCompletedFirstScan={network.hasCompletedFirstScan}
+          isScanning={network.isScanning}
+          error={network.error}
+          routerMessage={network.routerMessage}
+          warnings={network.warnings}
+          actionPendingMac={network.actionPendingMac}
+          searchInputRef={searchInputRef}
+          onUpdateNickname={network.updateNickname}
+          onToggleTrusted={(mac, trusted) => void network.toggleTrusted(mac, trusted)}
+          onToggleBlock={(device, action) => void network.toggleDeviceAccess(device, action)}
+          onBulkAction={(macs, action) => void network.bulkToggleAccess(macs, action)}
+          onDeleteSchedule={(id) => void network.deleteSchedule(id)}
+          onClearActivities={() => void network.clearActivities()}
+          onExportActivities={handleExportActivities}
+          onOpenDetails={(device) => setSelectedMac(device.mac)}
+          onExportCsv={handleExportCsv}
+          onOpenSettings={() => openSettings('router')}
+          onRetryScan={() => void network.scanDevices(true)}
+          onNotify={network.pushToast}
+        />
       </main>
-
-      {/* Apple DESIGN.md parchment footer (fine-print 12px) */}
-      <footer className="w-full bg-[#f5f5f7] dark:bg-[#252527] border-t border-[#e0e0e0] dark:border-white/[0.08] px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-6 text-[12px] leading-none tracking-[-0.12px] text-[#7a7a7a] dark:text-[#cccccc]/75 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <span>Real-time local network telemetry only. No mock devices.</span>
-        <span className="font-mono tabular-nums">/api → 127.0.0.1:5000</span>
-      </footer>
 
       <SettingsModal
         isOpen={settingsOpen}
@@ -234,8 +199,6 @@ export function App() {
 
       <DeviceDetailsModal
         device={selectedDevice}
-        routerInfo={network.routerInfo}
-        wifiSettings={network.wifiSettings}
         detectedForms={
           selectedDevice
             ? network.detectedFormsByMac[selectedDevice.mac.toUpperCase()]

@@ -11,11 +11,10 @@ import {
   Sun,
   Wifi,
 } from 'lucide-react';
-import type { ConnectionBadgeState, DataSource } from '../types/network';
+import type { ConnectionBadgeState } from '../types/network';
 
 interface HeaderProps {
   connectionState: ConnectionBadgeState;
-  source: DataSource;
   routerIp: string;
   routerLabel?: string | null;
   countdown: number;
@@ -33,9 +32,9 @@ interface HeaderProps {
 }
 
 const STATUS_META: Record<ConnectionBadgeState, { label: string; dot: string }> = {
-  connected: { label: 'Connected', dot: 'bg-emerald-400' },
-  auth_required: { label: 'Auth required', dot: 'bg-amber-400' },
-  offline: { label: 'Offline', dot: 'bg-rose-400' },
+  connected: { label: 'Connected', dot: 'bg-emerald-500' },
+  auth_required: { label: 'Auth required', dot: 'bg-amber-500' },
+  offline: { label: 'Offline', dot: 'bg-rose-500' },
 };
 
 const INTERVAL_OPTIONS = [
@@ -48,7 +47,6 @@ const INTERVAL_OPTIONS = [
 
 export function Header({
   connectionState,
-  source,
   routerIp,
   routerLabel,
   countdown,
@@ -71,52 +69,111 @@ export function Header({
     : Math.max(0, Math.min(100, ((refreshInterval - countdown) / refreshInterval) * 100));
 
   return (
-    <div className="sticky top-0 z-30">
-      {/* global-nav: 44px pure black */}
-      <nav className="apple-global-nav w-full px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-5 min-w-0">
-          <span className="inline-flex items-center gap-2 text-white font-semibold shrink-0">
-            <Wifi className="w-3.5 h-3.5" strokeWidth={2} />
-            <span>Wi-Fi Admin</span>
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[#cccccc] truncate">
+    <header className="apple-top-bar sticky top-0 z-30 w-full">
+      <div className="w-full max-w-[1920px] mx-auto h-full px-3 sm:px-5 md:px-6 lg:px-8 xl:px-10 2xl:px-12 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Left: Brand / Network name + quiet status */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <Wifi className="w-4 h-4 text-[#0066cc] dark:text-[#2997ff] shrink-0" strokeWidth={2} />
+          <h1 className="text-[15px] sm:text-[17px] font-semibold tracking-[-0.3px] text-[#1d1d1f] dark:text-white truncate">
+            {routerLabel || 'Wi-Fi Admin'}
+          </h1>
+          <span
+            title={`${status.label} · ${routerIp}`}
+            className="inline-flex items-center gap-1.5 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 shrink-0"
+          >
             <span className={`inline-block w-1.5 h-1.5 rounded-full ${status.dot}`} />
-            {status.label}
+            {connectionState !== 'connected' ? (
+              <span className="hidden sm:inline">{status.label}</span>
+            ) : (
+              <span className="hidden sm:inline font-mono tabular-nums">{routerIp}</span>
+            )}
           </span>
-          <span className="hidden md:inline font-mono tabular-nums text-[#cccccc]">
-            {routerIp}
-          </span>
-          {source !== 'none' && (
-            <span className="hidden lg:inline text-[#cccccc]">
-              {source === 'router' ? 'Router direct' : 'Local ARP'}
-            </span>
-          )}
         </div>
 
-        <div className="flex items-center gap-4 shrink-0 text-[#cccccc]">
+        {/* Right: Controls */}
+        <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
+          <div className="hidden md:inline-flex items-center gap-1 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 mr-1">
+            <button
+              type="button"
+              onClick={onTogglePause}
+              aria-label={isManualOrPaused ? 'Resume auto-refresh' : 'Pause auto-refresh'}
+              title={isManualOrPaused ? 'Resume auto-refresh' : 'Pause auto-refresh'}
+              className="p-1.5 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+            >
+              {isManualOrPaused ? (
+                <Play className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
+              ) : (
+                <Pause className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <span className="font-mono tabular-nums w-7 text-right">
+              {isScanning ? '…' : isManualOrPaused ? 'Off' : `${countdown}s`}
+            </span>
+            <div className="relative inline-flex items-center">
+              <select
+                value={refreshInterval}
+                onChange={(e) => onChangeInterval(Number(e.target.value))}
+                aria-label="Auto-refresh interval"
+                className="appearance-none bg-transparent text-[#0066cc] dark:text-[#2997ff] text-[12px] pl-1 pr-4 py-1 focus:outline-none cursor-pointer"
+              >
+                {INTERVAL_OPTIONS.map((opt) => (
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    className="bg-white dark:bg-[#272729] text-[#1d1d1f] dark:text-white"
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3 h-3 text-[#0066cc] dark:text-[#2997ff] absolute right-0 pointer-events-none" />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onScanNow}
+            disabled={isScanning}
+            aria-label={isScanning ? 'Scanning' : 'Scan network'}
+            className="apple-btn-primary text-[13px] px-2.5 sm:px-3.5 py-1.5 mr-0.5 sm:mr-1"
+            title="Scan now (shortcut: R)"
+          >
+            <motion.span
+              className="flex items-center justify-center"
+              animate={isScanning ? { rotate: 360 } : { rotate: 0 }}
+              transition={
+                isScanning
+                  ? { duration: 0.9, repeat: Infinity, ease: 'linear' }
+                  : { duration: 0.2 }
+              }
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </motion.span>
+            <span className="hidden sm:inline">{isScanning ? 'Scanning' : 'Scan'}</span>
+          </button>
+
           <button
             type="button"
             onClick={onToggleAlerts}
             aria-label={alertsEnabled ? 'Disable alerts' : 'Enable alerts'}
-            title={alertsEnabled ? 'New device alerts on' : 'Enable new device alerts'}
-            className="hover:text-white transition-colors inline-flex items-center gap-1.5"
+            title={alertsEnabled ? 'Alerts on' : 'Enable alerts'}
+            className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] dark:text-[#cccccc]/80 dark:hover:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
           >
             {alertsEnabled ? (
-              <Bell className="w-3.5 h-3.5 text-[#2997ff]" />
+              <Bell className="w-4 h-4 text-[#0066cc] dark:text-[#2997ff]" />
             ) : (
-              <BellOff className="w-3.5 h-3.5" />
+              <BellOff className="w-4 h-4" />
             )}
-            <span className="hidden sm:inline">Alerts</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label="Settings"
-            className="hover:text-white transition-colors inline-flex items-center gap-1.5"
+            title="Settings"
+            className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] dark:text-[#cccccc]/80 dark:hover:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
           >
-            <Settings className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Settings</span>
+            <Settings className="w-4 h-4" />
           </button>
 
           <button
@@ -124,93 +181,28 @@ export function Header({
             onClick={onToggleTheme}
             aria-label="Toggle theme"
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="hover:text-white transition-colors"
+            className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#7a7a7a] hover:text-[#1d1d1f] dark:text-[#cccccc]/80 dark:hover:text-white hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
           >
-            {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
-      </nav>
+      </div>
 
-      {/* sub-nav-frosted: 52px frosted parchment */}
-      <header className="apple-sub-nav w-full relative">
-        <div className="w-full h-full px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 flex items-center justify-between gap-4">
-          <h1 className="text-[19px] sm:text-[21px] font-semibold tracking-[0.231px] text-[#1d1d1f] dark:text-white truncate">
-            {routerLabel || 'Network'}
-          </h1>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden sm:inline-flex items-center gap-2 text-[12px] text-[#333333] dark:text-[#cccccc]">
-              <button
-                type="button"
-                onClick={onTogglePause}
-                aria-label={isManualOrPaused ? 'Resume auto-refresh' : 'Pause auto-refresh'}
-                className="p-1.5 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
-              >
-                {isManualOrPaused ? (
-                  <Play className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
-                ) : (
-                  <Pause className="w-3.5 h-3.5" />
-                )}
-              </button>
-              <span className="font-mono tabular-nums w-8 text-right">
-                {isScanning ? '…' : isManualOrPaused ? 'Off' : `${countdown}s`}
-              </span>
-              <div className="relative inline-flex items-center">
-                <select
-                  value={refreshInterval}
-                  onChange={(e) => onChangeInterval(Number(e.target.value))}
-                  aria-label="Auto-refresh interval"
-                  className="appearance-none bg-transparent text-[#0066cc] dark:text-[#2997ff] text-[12px] font-normal pl-1 pr-4 py-1 focus:outline-none cursor-pointer"
-                >
-                  {INTERVAL_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value} className="bg-white dark:bg-[#272729] text-[#1d1d1f] dark:text-white">
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3 h-3 text-[#0066cc] dark:text-[#2997ff] absolute right-0 pointer-events-none" />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onScanNow}
-              disabled={isScanning}
-              className="apple-btn-primary text-[13px] px-4 py-1.5"
-              title="Scan now (shortcut: R)"
-            >
-              <motion.span
-                className="flex items-center justify-center"
-                animate={isScanning ? { rotate: 360 } : { rotate: 0 }}
-                transition={
-                  isScanning
-                    ? { duration: 0.9, repeat: Infinity, ease: 'linear' }
-                    : { duration: 0.2 }
-                }
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </motion.span>
-              <span>{isScanning ? 'Scanning…' : 'Scan'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Hairline auto-refresh progress indicator */}
-        <div
-          className={`absolute bottom-0 left-0 right-0 h-[1.5px] overflow-hidden ${
-            isScanning ? 'scan-shimmer-bar' : ''
-          }`}
-        >
-          {!isScanning && !isManualOrPaused && (
-            <motion.div
-              className="h-full bg-[#0066cc] dark:bg-[#2997ff]"
-              initial={false}
-              animate={{ width: `${progressPct}%` }}
-              transition={{ duration: 0.85, ease: 'easeOut' }}
-            />
-          )}
-        </div>
-      </header>
-    </div>
+      {/* Hairline auto-refresh progress indicator */}
+      <div
+        className={`absolute bottom-0 left-0 right-0 h-[1.5px] overflow-hidden ${
+          isScanning ? 'scan-shimmer-bar' : ''
+        }`}
+      >
+        {!isScanning && !isManualOrPaused && (
+          <motion.div
+            className="h-full bg-[#0066cc] dark:bg-[#2997ff]"
+            initial={false}
+            animate={{ width: `${progressPct}%` }}
+            transition={{ duration: 0.85, ease: 'easeOut' }}
+          />
+        )}
+      </div>
+    </header>
   );
 }

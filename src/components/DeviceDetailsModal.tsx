@@ -5,8 +5,6 @@ import {
   Check,
   Clock,
   Copy,
-  Eye,
-  EyeOff,
   Loader2,
   Pause,
   Play,
@@ -14,7 +12,6 @@ import {
   ShieldBan,
   ShieldCheck,
   Star,
-  Wifi,
   X,
 } from 'lucide-react';
 import type {
@@ -22,17 +19,13 @@ import type {
   DeviceHistoryResponse,
   NetworkDevice,
   PingResult,
-  RouterInfo,
   ToastItem,
-  WifiSettingsResponse,
 } from '../types/network';
 import { DeviceIcon } from './DeviceIcon';
 import { SignalBars } from './SignalBars';
 
 interface DeviceDetailsModalProps {
   device: NetworkDevice | null;
-  routerInfo?: RouterInfo | null;
-  wifiSettings?: WifiSettingsResponse | null;
   detectedForms?: DetectedRouterForm[];
   isPending: boolean;
   onClose: () => void;
@@ -50,11 +43,9 @@ function SignalSparkline({ samples }: { samples: { timestamp: string; signal: nu
   const valid = samples.filter((s): s is { timestamp: string; signal: number } => s.signal !== null);
   if (valid.length < 2) {
     return (
-      <div className="rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] py-5 px-3 text-center">
-        <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-          Signal history fills automatically once authenticated with your router.
-        </p>
-      </div>
+      <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70 pt-1">
+        Available after 2 authenticated router scans.
+      </p>
     );
   }
   const width = 420;
@@ -99,8 +90,6 @@ function SignalSparkline({ samples }: { samples: { timestamp: string; signal: nu
 
 export function DeviceDetailsModal({
   device,
-  routerInfo,
-  wifiSettings,
   detectedForms,
   isPending,
   onClose,
@@ -116,7 +105,6 @@ export function DeviceDetailsModal({
   const [nicknameInput, setNicknameInput] = useState('');
   const [editingNickname, setEditingNickname] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [showWifiPassword, setShowWifiPassword] = useState(false);
   const [pingResult, setPingResult] = useState<PingResult | null>(null);
   const [pinging, setPinging] = useState(false);
   const [history, setHistory] = useState<DeviceHistoryResponse | null>(null);
@@ -128,7 +116,6 @@ export function DeviceDetailsModal({
     setEditingNickname(false);
     setNicknameInput('');
     setPingResult(null);
-    setShowWifiPassword(false);
     setHistory(null);
     activeMacRef.current = device?.mac || null;
     if (device?.mac) {
@@ -190,7 +177,7 @@ export function DeviceDetailsModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50"
           style={{ backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
         >
           <motion.div
@@ -198,15 +185,15 @@ export function DeviceDetailsModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="device-details-title"
-            initial={{ opacity: 0, scale: 0.97, y: 10 }}
+            initial={{ opacity: 0, scale: 0.97, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            exit={{ opacity: 0, scale: 0.97, y: 14 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl apple-card overflow-hidden max-h-[90vh] flex flex-col"
+            className="w-full sm:max-w-2xl lg:max-w-3xl apple-card rounded-b-none rounded-t-[20px] sm:rounded-[18px] border-b-0 sm:border-b overflow-hidden max-h-[92dvh] sm:max-h-[88dvh] flex flex-col"
           >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-[#e0e0e0] dark:border-white/[0.1] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#e0e0e0] dark:border-white/[0.1] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <DeviceIcon type={device.type} className="w-5 h-5 text-[#7a7a7a] dark:text-[#cccccc] shrink-0" />
                 <div className="min-w-0">
@@ -229,9 +216,9 @@ export function DeviceDetailsModal({
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-5">
+            <div className="px-4 sm:px-6 overflow-y-auto divide-y divide-[#f0f0f0] dark:divide-white/[0.08]">
               {/* Nickname & Trust */}
-              <div className="p-4 rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] flex flex-wrap items-center justify-between gap-3">
+              <div className="py-4 flex flex-wrap items-center justify-between gap-3">
                 {editingNickname ? (
                   <form
                     onSubmit={(e) => {
@@ -261,7 +248,7 @@ export function DeviceDetailsModal({
                     <div className="min-w-0">
                       <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Nickname</span>
                       <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white">
-                        {device.nickname || 'Not customized'}
+                        {device.nickname || 'Not set'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -271,7 +258,7 @@ export function DeviceDetailsModal({
                         className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] transition-transform active:scale-[0.95] ${
                           device.trusted
                             ? 'bg-[#0066cc] text-white'
-                            : 'border border-[#e0e0e0] dark:border-white/[0.15] bg-white dark:bg-[#2a2a2c] text-[#1d1d1f] dark:text-white'
+                            : 'border border-[#e0e0e0] dark:border-white/[0.15] bg-transparent text-[#1d1d1f] dark:text-white'
                         }`}
                       >
                         <Star className={`w-3.5 h-3.5 ${device.trusted ? 'fill-current' : ''}`} />
@@ -292,28 +279,12 @@ export function DeviceDetailsModal({
                 )}
               </div>
 
-              {/* 2-Column Metadata Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-[#f0f0f0] dark:bg-white/[0.08] border border-[#e0e0e0] dark:border-white/[0.08] rounded-[11px] overflow-hidden text-[13px]">
-                <div className="bg-white dark:bg-[#272729] p-3.5">
-                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Device Name</span>
-                  <span className="font-semibold text-[#1d1d1f] dark:text-white mt-0.5 block truncate">
-                    {device.name}
-                  </span>
-                </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5">
-                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Brand Name</span>
-                  <span className="font-semibold text-[#1d1d1f] dark:text-white mt-0.5 block truncate">
-                    {device.brand && device.brand !== 'Unknown'
-                      ? `${device.brand}${device.brandSource && device.brandSource !== 'unknown' ? ` (${device.brandSource === 'oui' ? 'OUI' : 'Hostname'})` : ''}`
-                      : device.vendor === 'Private / Randomized MAC'
-                        ? 'Unknown (Private MAC)'
-                        : 'Unknown'}
-                  </span>
-                </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5 flex items-center justify-between gap-2">
+              {/* Clean Metadata Grid */}
+              <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5 text-[13px]">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">IP Address</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#1d1d1f] dark:text-white mt-0.5 block">
+                    <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">IP</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#1d1d1f] dark:text-white">
                       {device.ip}
                     </span>
                   </div>
@@ -326,10 +297,10 @@ export function DeviceDetailsModal({
                     {copiedField === 'ip' ? <Check className="w-3.5 h-3.5 text-[#0066cc]" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5 flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">MAC Address</span>
-                    <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white mt-0.5 block">
+                    <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">MAC</span>
+                    <span className="font-mono font-semibold text-[#1d1d1f] dark:text-white">
                       {device.mac}
                     </span>
                   </div>
@@ -342,106 +313,57 @@ export function DeviceDetailsModal({
                     {copiedField === 'mac' ? <Check className="w-3.5 h-3.5 text-[#0066cc]" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5">
-                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Hardware Vendor</span>
-                  <span className="text-[#333333] dark:text-[#cccccc] mt-0.5 block truncate">{device.vendor}</span>
+                <div>
+                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Brand</span>
+                  <span className="text-[#1d1d1f] dark:text-white truncate block">
+                    {device.brand && device.brand !== 'Unknown'
+                      ? device.brand
+                      : device.vendor === 'Private / Randomized MAC'
+                        ? 'Private MAC'
+                        : 'Unknown'}
+                  </span>
                 </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5">
-                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Hostname / Signal</span>
-                  <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <span className="font-mono text-[#333333] dark:text-[#cccccc] truncate">
-                      {device.hostname || 'Not reported'}
-                    </span>
+                <div>
+                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Vendor</span>
+                  <span className="text-[#333333] dark:text-[#cccccc] truncate block">{device.vendor}</span>
+                </div>
+                <div>
+                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Hostname</span>
+                  <span className="font-mono text-[12px] text-[#333333] dark:text-[#cccccc] truncate block">
+                    {device.hostname || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Signal</span>
+                  <div className="mt-0.5">
                     <SignalBars signal={device.signal} band={device.band} />
                   </div>
                 </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5">
+                <div>
                   <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">First Seen</span>
-                  <span className="font-mono tabular-nums text-[12px] text-[#333333] dark:text-[#cccccc] mt-0.5 block">
+                  <span className="font-mono tabular-nums text-[12px] text-[#333333] dark:text-[#cccccc]">
                     {history?.firstSeen || device.firstSeen
                       ? new Date(history?.firstSeen || device.firstSeen || '').toLocaleString()
-                      : 'Unknown'}
+                      : '—'}
                   </span>
                 </div>
-                <div className="bg-white dark:bg-[#272729] p-3.5">
+                <div>
                   <span className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Last Seen</span>
-                  <span className="font-mono tabular-nums text-[12px] text-[#333333] dark:text-[#cccccc] mt-0.5 block">
+                  <span className="font-mono tabular-nums text-[12px] text-[#333333] dark:text-[#cccccc]">
                     {history?.lastSeen || device.lastSeen
                       ? new Date(history?.lastSeen || device.lastSeen || '').toLocaleString()
-                      : 'Unknown'}
+                      : '—'}
                   </span>
                 </div>
               </div>
 
-              {/* Current Connected Wi-Fi Name & Password */}
-              {(() => {
-                const matchedBand =
-                  wifiSettings?.bands.find((b) => b.band === device.band) ||
-                  wifiSettings?.bands[0];
-                const currentSsid = matchedBand?.ssid || routerInfo?.ssid || null;
-                const currentPw =
-                  matchedBand?.passwordReadable && matchedBand.password
-                    ? matchedBand.password
-                    : null;
-                if (!currentSsid && !currentPw && !matchedBand) return null;
-                return (
-                  <div className="p-4 rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Wifi className="w-4 h-4 text-[#0066cc] dark:text-[#2997ff] shrink-0" />
-                      <div className="min-w-0">
-                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">
-                          Current Wi-Fi{matchedBand?.security ? ` · ${matchedBand.security}` : ''}
-                        </span>
-                        <span className="font-semibold text-[#1d1d1f] dark:text-white truncate block">
-                          {currentSsid || '—'}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 text-[12px]">
-                      <span className="text-[#7a7a7a] dark:text-[#cccccc]">Password</span>
-                      {currentPw ? (
-                        <>
-                          <span className="font-mono text-[#1d1d1f] dark:text-white">
-                            {showWifiPassword ? currentPw : '••••••••••••'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setShowWifiPassword((v) => !v)}
-                            aria-label={showWifiPassword ? 'Hide Wi-Fi password' : 'Show Wi-Fi password'}
-                            className="p-1 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white"
-                          >
-                            {showWifiPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void copyValue('wifi-pw', 'Wi-Fi password', currentPw)}
-                            aria-label="Copy Wi-Fi password"
-                            className="p-1 text-[#7a7a7a] hover:text-[#0066cc] dark:hover:text-[#2997ff]"
-                          >
-                            {copiedField === 'wifi-pw' ? (
-                              <Check className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </>
-                      ) : (
-                        <span className="text-[#7a7a7a] dark:text-[#cccccc]/70">
-                          Not exposed by firmware
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-
               {/* Ping + Signal Trend */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] space-y-2.5">
+              <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
                       <Activity className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
-                      Ping Latency
+                      Ping
                     </span>
                     <button
                       type="button"
@@ -454,16 +376,20 @@ export function DeviceDetailsModal({
                     </button>
                   </div>
                   {pingResult ? (
-                    <div className="grid grid-cols-3 gap-2 text-center font-mono tabular-nums text-[12px]">
-                      <div className="bg-white dark:bg-[#272729] p-2 rounded-[8px]">
+                    <div className="flex items-center gap-5 font-mono tabular-nums text-[12px] pt-1">
+                      <div>
                         <span className="block text-[10px] text-[#7a7a7a] font-sans">Avg</span>
-                        <span className="font-semibold">{pingResult.avgMs != null ? `${pingResult.avgMs}ms` : '—'}</span>
+                        <span className="font-semibold text-[#1d1d1f] dark:text-white">
+                          {pingResult.avgMs != null ? `${pingResult.avgMs}ms` : '—'}
+                        </span>
                       </div>
-                      <div className="bg-white dark:bg-[#272729] p-2 rounded-[8px]">
+                      <div>
                         <span className="block text-[10px] text-[#7a7a7a] font-sans">Range</span>
-                        <span className="font-semibold">{pingResult.minMs != null ? `${pingResult.minMs}/${pingResult.maxMs}` : '—'}</span>
+                        <span className="font-semibold text-[#1d1d1f] dark:text-white">
+                          {pingResult.minMs != null ? `${pingResult.minMs}/${pingResult.maxMs}` : '—'}
+                        </span>
                       </div>
-                      <div className="bg-white dark:bg-[#272729] p-2 rounded-[8px]">
+                      <div>
                         <span className="block text-[10px] text-[#7a7a7a] font-sans">Loss</span>
                         <span className={`font-semibold ${(pingResult.packetLossPct ?? 100) === 0 ? 'text-[#0066cc] dark:text-[#2997ff]' : 'text-rose-500'}`}>
                           {pingResult.packetLossPct ?? 100}%
@@ -472,12 +398,12 @@ export function DeviceDetailsModal({
                     </div>
                   ) : (
                     <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-                      Run a live 3-packet ICMP check against {device.ip}.
+                      3-packet ICMP latency check to {device.ip}.
                     </p>
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <p className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
                     Signal Trend
                   </p>
@@ -487,7 +413,7 @@ export function DeviceDetailsModal({
 
               {/* Timed Pause & Daily Schedule */}
               {!device.isGateway && (
-                <div className="p-4 rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="py-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div className="space-y-2">
                     <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
                       <Clock className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
@@ -535,21 +461,21 @@ export function DeviceDetailsModal({
               )}
 
               {/* Device Activity History */}
-              <div className="space-y-2">
+              <div className="py-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
-                    Device Activity
+                    Activity
                   </p>
                   {history?.activities && history.activities.length > 0 && (
                     <span className="text-[11px] font-mono tabular-nums text-[#7a7a7a] dark:text-[#cccccc]/70">
-                      {history.activities.length} event{history.activities.length === 1 ? '' : 's'}
+                      {history.activities.length}
                     </span>
                   )}
                 </div>
                 {history?.activities && history.activities.length > 0 ? (
-                  <div className="rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] divide-y divide-[#e0e0e0]/70 dark:divide-white/[0.08] max-h-44 overflow-y-auto px-3.5">
+                  <div className="divide-y divide-[#f0f0f0] dark:divide-white/[0.06] max-h-40 overflow-y-auto pr-1">
                     {history.activities.map((ev) => (
-                      <div key={ev.id} className="py-2.5 flex items-start gap-2.5 text-[12px]">
+                      <div key={ev.id} className="py-2 flex items-start gap-2.5 text-[12px]">
                         <span
                           className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
                             ev.type === 'join'
@@ -587,32 +513,30 @@ export function DeviceDetailsModal({
                     ))}
                   </div>
                 ) : (
-                  <div className="rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] py-4 px-3 text-center">
-                    <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
-                      No recorded events for this device yet.
-                    </p>
-                  </div>
+                  <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+                    No recorded events yet.
+                  </p>
                 )}
               </div>
 
               {detectedForms && detectedForms.length > 0 && (
-                <div className="p-3.5 rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] text-[12px]">
-                  <p className="font-semibold text-[#1d1d1f] dark:text-white mb-1.5">
-                    Detected Router MAC Filter Form(s)
-                  </p>
-                  <div className="space-y-1.5 max-h-28 overflow-y-auto">
+                <details className="py-3 text-[12px]">
+                  <summary className="cursor-pointer font-semibold text-[#7a7a7a] dark:text-[#cccccc]">
+                    Router MAC filter form diagnostics ({detectedForms.length})
+                  </summary>
+                  <div className="space-y-1.5 mt-2 max-h-28 overflow-y-auto">
                     {detectedForms.map((form, i) => (
-                      <div key={i} className="font-mono text-[11px] bg-white dark:bg-[#272729] rounded-[8px] p-2">
+                      <div key={i} className="font-mono text-[11px] bg-[#f5f5f7] dark:bg-[#252527] rounded-[8px] p-2">
                         <div>{form.method} {form.action}</div>
                         <div className="text-[#7a7a7a] mt-0.5 break-all">Fields: {form.fields.join(', ')}</div>
                       </div>
                     ))}
                   </div>
-                </div>
+                </details>
               )}
 
               {/* Footer Actions */}
-              <div className="pt-3 border-t border-[#f0f0f0] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+              <div className="py-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

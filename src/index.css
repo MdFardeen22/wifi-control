@@ -13,7 +13,7 @@
   }
 
   body {
-    @apply bg-[#f5f5f7] text-[#1d1d1f] dark:bg-[#1d1d1f] dark:text-white min-h-screen transition-colors duration-200 overflow-x-hidden;
+    @apply bg-[#f5f5f7] text-[#1d1d1f] dark:bg-[#1d1d1f] dark:text-white min-h-[100dvh] transition-colors duration-200 overflow-x-hidden;
     font-size: 14px;
     line-height: 1.43;
     letter-spacing: -0.224px;
@@ -21,16 +21,9 @@
 }
 
 @layer components {
-  /* Apple DESIGN.md two-row navigation */
-  .apple-global-nav {
-    @apply bg-[#000000] text-white h-[44px];
-    font-size: 12px;
-    line-height: 1;
-    letter-spacing: -0.12px;
-  }
-
-  .apple-sub-nav {
-    @apply bg-[#f5f5f7]/80 dark:bg-[#252527]/80 border-b border-black/[0.08] dark:border-white/[0.1] h-[52px];
+  /* Single frosted sticky header */
+  .apple-top-bar {
+    @apply bg-[#f5f5f7]/80 dark:bg-[#1d1d1f]/80 border-b border-black/[0.08] dark:border-white/[0.08] h-[56px];
     backdrop-filter: saturate(180%) blur(20px);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
   }
@@ -65,9 +58,9 @@
     @apply inline-flex items-center justify-center rounded-full bg-[#d2d2d7]/[0.45] dark:bg-white/[0.12] hover:bg-[#d2d2d7]/[0.75] dark:hover:bg-white/[0.2] text-[#1d1d1f] dark:text-white transition-transform active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3];
   }
 
-  /* search-input (44px full pill, subtle 8% black hairline) */
+  /* search-input (compact full pill, subtle 8% black hairline) */
   .apple-search-input {
-    @apply bg-[#ffffff] dark:bg-[#252527] text-[#1d1d1f] dark:text-white placeholder:text-[#7a7a7a] dark:placeholder:text-[#cccccc]/60 border border-black/[0.08] dark:border-white/[0.12] rounded-full h-[44px] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/20 transition-colors;
+    @apply bg-[#f5f5f7] dark:bg-[#252527] text-[#1d1d1f] dark:text-white placeholder:text-[#7a7a7a] dark:placeholder:text-[#cccccc]/60 border border-transparent dark:border-white/[0.08] rounded-full h-[38px] focus:outline-none focus:bg-white dark:focus:bg-[#252527] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/20 transition-colors;
   }
 
   /* Form inputs (11px radius matching pearl scale) */
@@ -185,6 +178,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 ::-webkit-scrollbar {

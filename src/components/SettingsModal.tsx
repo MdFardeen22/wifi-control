@@ -277,7 +277,7 @@ export function SettingsModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50"
           style={{ backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
         >
           <motion.div
@@ -285,15 +285,15 @@ export function SettingsModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="settings-modal-title"
-            initial={{ opacity: 0, scale: 0.97, y: 10 }}
+            initial={{ opacity: 0, scale: 0.97, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            exit={{ opacity: 0, scale: 0.97, y: 14 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg apple-card overflow-hidden max-h-[90vh] flex flex-col"
+            className="w-full sm:max-w-lg md:max-w-xl apple-card rounded-b-none rounded-t-[20px] sm:rounded-[18px] border-b-0 sm:border-b overflow-hidden max-h-[92dvh] sm:max-h-[88dvh] flex flex-col"
           >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-[#e0e0e0] dark:border-white/[0.1] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#e0e0e0] dark:border-white/[0.1] flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h3 id="settings-modal-title" className="text-[17px] font-semibold tracking-[-0.374px] text-[#1d1d1f] dark:text-white leading-tight">
                   Settings
@@ -313,7 +313,7 @@ export function SettingsModal({
             </div>
 
             {/* Underline Tabs */}
-            <div className="flex px-6 gap-6 border-b border-[#e0e0e0] dark:border-white/[0.1] shrink-0 overflow-x-auto">
+            <div className="flex px-4 sm:px-6 gap-5 sm:gap-6 border-b border-[#e0e0e0] dark:border-white/[0.1] shrink-0 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setTab('router')}
@@ -323,7 +323,7 @@ export function SettingsModal({
                     : 'border-transparent text-[#7a7a7a] dark:text-[#cccccc]/75 font-normal'
                 }`}
               >
-                Router Login
+                Router
               </button>
               <button
                 type="button"
@@ -334,7 +334,7 @@ export function SettingsModal({
                     : 'border-transparent text-[#7a7a7a] dark:text-[#cccccc]/75 font-normal'
                 }`}
               >
-                Wi-Fi Name &amp; Password
+                Wi-Fi
               </button>
               <button
                 type="button"
@@ -345,11 +345,11 @@ export function SettingsModal({
                     : 'border-transparent text-[#7a7a7a] dark:text-[#cccccc]/75 font-normal'
                 }`}
               >
-                Alerts, PIN &amp; Backup
+                System
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto">
+            <div className="p-4 sm:p-6 overflow-y-auto">
               {tab === 'wifi' ? (
                 <div className="space-y-4 text-[13px]">
                   <div className="flex items-center justify-between gap-2">
@@ -369,22 +369,19 @@ export function SettingsModal({
                   </div>
 
                   {wifiLoading ? (
-                    <div className="rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] p-5 text-center text-[13px] text-[#7a7a7a] dark:text-[#cccccc]">
+                    <p className="py-4 text-center text-[13px] text-[#7a7a7a] dark:text-[#cccccc]">
                       Reading wireless settings from router…
-                    </div>
+                    </p>
                   ) : wifiData && wifiData.bands.length > 0 ? (
-                    <div className="space-y-2.5">
+                    <div className="divide-y divide-[#f0f0f0] dark:divide-white/[0.08]">
                       {wifiData.bands.map((b) => (
-                        <div
-                          key={b.band}
-                          className="rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] p-4 space-y-2"
-                        >
+                        <div key={b.band} className="py-3 first:pt-0 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[12px] font-semibold text-[#0066cc] dark:text-[#2997ff]">
                               {b.band}
                             </span>
                             <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75">
-                              {b.security || (b.canUpdate ? 'Writable form detected' : 'Read-only')}
+                              {b.security || (b.canUpdate ? 'Writable' : 'Read-only')}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
@@ -417,9 +414,9 @@ export function SettingsModal({
                       ))}
                     </div>
                   ) : (
-                    <div className="rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] p-4 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]">
-                      {wifiData?.message || 'Sign in to your router in the Router Login tab first.'}
-                    </div>
+                    <p className="py-2 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]">
+                      {wifiData?.message || 'Sign in to your router in the Router tab first.'}
+                    </p>
                   )}
 
                   <form onSubmit={handleWifiSubmit} className="space-y-3.5 pt-3 border-t border-[#f0f0f0] dark:border-white/[0.08]">
@@ -525,12 +522,12 @@ export function SettingsModal({
                 </div>
               ) : tab === 'router' ? (
                 <form onSubmit={handleSubmit} className="space-y-4 text-[13px]">
-                  <div className="p-3.5 rounded-[11px] bg-[#f5f5f7] dark:bg-[#252527] flex items-start gap-2.5 text-[12px] text-[#333333] dark:text-[#cccccc]">
-                    <Lock className="w-4 h-4 text-[#0066cc] dark:text-[#2997ff] shrink-0 mt-0.5" />
+                  <p className="flex items-center gap-2 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
+                    <Lock className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff] shrink-0" />
                     <span>
-                      Credentials stay strictly in RAM on <code className="font-mono font-semibold">127.0.0.1:5000</code> and are never written to disk.
+                      Credentials stay in backend RAM only (<code className="font-mono">127.0.0.1:5000</code>).
                     </span>
-                  </div>
+                  </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="block">
@@ -699,16 +696,16 @@ export function SettingsModal({
                   </div>
                 </form>
               ) : (
-                <div className="space-y-4">
+                <div className="divide-y divide-[#f0f0f0] dark:divide-white/[0.08]">
                   {/* Alerts */}
-                  <div className="p-4 rounded-[18px] bg-[#f5f5f7] dark:bg-[#252527] flex items-center justify-between gap-3">
+                  <div className="pb-4 flex items-center justify-between gap-3">
                     <div>
                       <h4 className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white flex items-center gap-1.5">
                         <Bell className="w-4 h-4 text-[#0066cc] dark:text-[#2997ff]" />
                         New Device Alerts
                       </h4>
                       <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 mt-0.5">
-                        Browser notification when an untrusted MAC joins
+                        Notify when an untrusted MAC joins
                       </p>
                     </div>
                     <button
@@ -721,7 +718,7 @@ export function SettingsModal({
                   </div>
 
                   {/* Backup / Restore */}
-                  <div className="p-4 rounded-[18px] bg-[#f5f5f7] dark:bg-[#252527] flex flex-wrap items-center justify-between gap-3">
+                  <div className="py-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h4 className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white">
                         Backup &amp; Restore
@@ -754,7 +751,7 @@ export function SettingsModal({
                   </div>
 
                   {/* PIN Lock */}
-                  <div className="p-4 rounded-[18px] bg-[#f5f5f7] dark:bg-[#252527] space-y-2.5">
+                  <div className="py-4 space-y-2.5">
                     <h4 className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white flex items-center gap-1.5">
                       <Lock className="w-4 h-4 text-[#0066cc] dark:text-[#2997ff]" />
                       Dashboard PIN ({pinEnabled ? 'Active' : 'Off'})
@@ -790,14 +787,14 @@ export function SettingsModal({
                   </div>
 
                   {/* Router Reboot */}
-                  <div className="p-4 rounded-[18px] bg-[#f5f5f7] dark:bg-[#252527] flex flex-wrap items-center justify-between gap-3">
+                  <div className="pt-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h4 className="text-[14px] font-semibold text-[#1d1d1f] dark:text-white flex items-center gap-1.5">
                         <Power className="w-4 h-4 text-[#7a7a7a]" />
                         Reboot Router
                       </h4>
                       <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/75 mt-0.5">
-                        Temporarily drops Wi-Fi for 60–90 seconds
+                        Drops Wi-Fi for 60–90 seconds
                       </p>
                     </div>
                     <button
