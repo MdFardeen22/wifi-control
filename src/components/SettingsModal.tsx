@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Globe,
   Loader2,
   Lock,
   Power,
@@ -17,8 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  DnsProvider,
+  PublicDnsConfig,
   PublicRouterConfig,
   UpdateConfigResponse,
+  UpdateDnsConfigPayload,
+  UpdateDnsConfigResponse,
   UpdateRouterConfigPayload,
   WifiSettingsResponse,
   WifiUpdatePayload,
@@ -27,12 +32,14 @@ import type {
 
 interface SettingsModalProps {
   isOpen: boolean;
-  initialTab?: 'router' | 'wifi' | 'system';
+  initialTab?: 'router' | 'wifi' | 'dns' | 'system';
   config: PublicRouterConfig | null;
+  dnsConfig: PublicDnsConfig | null;
   alertsEnabled: boolean;
   pinEnabled: boolean;
   onClose: () => void;
   onSave: (payload: UpdateRouterConfigPayload) => Promise<UpdateConfigResponse>;
+  onSaveDns: (payload: UpdateDnsConfigPayload) => Promise<UpdateDnsConfigResponse>;
   onFetchWifiSettings: () => Promise<WifiSettingsResponse>;
   onUpdateWifiSettings: (payload: WifiUpdatePayload) => Promise<WifiUpdateResponse>;
   onToggleAlerts: (enabled: boolean) => void;
@@ -42,16 +49,18 @@ interface SettingsModalProps {
   onRebootRouter: () => Promise<void>;
 }
 
-type SettingsTab = 'router' | 'wifi' | 'system';
+type SettingsTab = 'router' | 'wifi' | 'dns' | 'system';
 
 export function SettingsModal({
   isOpen,
   initialTab = 'router',
   config,
+  dnsConfig,
   alertsEnabled,
   pinEnabled,
   onClose,
   onSave,
+  onSaveDns,
   onFetchWifiSettings,
   onUpdateWifiSettings,
   onToggleAlerts,
@@ -61,6 +70,14 @@ export function SettingsModal({
   onRebootRouter,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [dnsProvider, setDnsProvider] = useState<DnsProvider>('none');
+  const [dnsUrl, setDnsUrl] = useState('');
+  const [dnsUser, setDnsUser] = useState('');
+  const [dnsPassword, setDnsPassword] = useState('');
+  const [showDnsPw, setShowDnsPw] = useState(false);
+  const [dnsSaving, setDnsSaving] = useState(false);
+  const [dnsError, setDnsError] = useState<string | null>(null);
+  const [dnsFeedback, setDnsFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [wifiLoading, setWifiLoading] = useState(false);
   const [wifiSaving, setWifiSaving] = useState(false);
   const [wifiData, setWifiData] = useState<WifiSettingsResponse | null>(null);
@@ -168,6 +185,41 @@ export function SettingsModal({
       setWifiError(err instanceof Error ? err.message : 'Failed to update Wi-Fi settings.');
     } finally {
       setWifiSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      setDnsProvider(dnsConfig?.provider || 'none');
+      setDnsUrl(dnsConfig?.url || '');
+      setDnsUser(dnsConfig?.username || '');
+      setDnsPassword('');
+      setDnsError(null);
+      setDnsFeedback(null);
+    }
+  }, [isOpen, dnsConfig]);
+
+  const handleDnsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDnsError(null);
+    setDnsFeedback(null);
+    setDnsSaving(true);
+    try {
+      const res = await onSaveDns({
+        provider: dnsProvider,
+        url: dnsUrl.trim(),
+        username: dnsUser.trim(),
+        password: dnsPassword || undefined,
+        testConnection: dnsProvider !== 'none',
+      });
+      setDnsPassword('');
+      setDnsFeedback(
+        res.testResult || { ok: true, message: res.message }
+      );
+    } catch (err) {
+      setDnsError(err instanceof Error ? err.message : 'Could not save DNS settings.');
+    } finally {
+      setDnsSaving(false);
     }
   };
 
@@ -338,6 +390,17 @@ export function SettingsModal({
               </button>
               <button
                 type="button"
+                onClick={() => setTab('dns')}
+                className={`py-3 text-[13px] border-b-2 transition-colors whitespace-nowrap ${
+                  tab === 'dns'
+                    ? 'border-[#0066cc] dark:border-[#2997ff] text-[#1d1d1f] dark:text-white font-semibold'
+                    : 'border-transparent text-[#7a7a7a] dark:text-[#cccccc]/75 font-normal'
+                }`}
+              >
+                DNS
+              </button>
+              <button
+                type="button"
                 onClick={() => setTab('system')}
                 className={`py-3 text-[13px] border-b-2 transition-colors whitespace-nowrap ${
                   tab === 'system'
@@ -350,7 +413,131 @@ export function SettingsModal({
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto">
-              {tab === 'wifi' ? (
+              {tab === 'dns' ? (
+                <form onSubmit={handleDnsSubmit} className="space-y-4 text-[13px]">
+                  <p className="flex items-start gap-2 text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80">
+                    <Globe className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff] shrink-0 mt-0.5" />
+                    <span>
+                      Connect a local AdGuard Home or Pi-hole server to view real queried domains and services per device. Credentials stay in backend RAM only.
+                    </span>
+                  </p>
+
+                  <div className="inline-flex items-center p-0.5 rounded-full bg-[#f5f5f7] dark:bg-[#252527]">
+                    {(
+                      [
+                        { key: 'none', label: 'Off' },
+                        { key: 'adguard', label: 'AdGuard Home' },
+                        { key: 'pihole', label: 'Pi-hole' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setDnsProvider(opt.key)}
+                        className={`px-3.5 py-1.5 rounded-full text-[12px] transition-colors whitespace-nowrap ${
+                          dnsProvider === opt.key
+                            ? 'bg-white dark:bg-[#3a3a3d] text-[#1d1d1f] dark:text-white font-semibold'
+                            : 'text-[#7a7a7a] dark:text-[#cccccc]/80'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {dnsProvider !== 'none' && (
+                    <>
+                      <label className="block">
+                        <span className="font-semibold text-[12px] text-[#7a7a7a] dark:text-[#cccccc] block mb-1.5">
+                          Server URL
+                        </span>
+                        <input
+                          type="text"
+                          value={dnsUrl}
+                          onChange={(e) => setDnsUrl(e.target.value)}
+                          placeholder={dnsProvider === 'adguard' ? 'http://192.168.1.5:3000' : 'http://192.168.1.5'}
+                          required
+                          className="apple-input w-full px-3.5 py-2.5 font-mono text-[13px]"
+                        />
+                      </label>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {dnsProvider === 'adguard' && (
+                          <label className="block">
+                            <span className="font-semibold text-[12px] text-[#7a7a7a] dark:text-[#cccccc] block mb-1.5">
+                              Username
+                            </span>
+                            <input
+                              type="text"
+                              value={dnsUser}
+                              onChange={(e) => setDnsUser(e.target.value)}
+                              placeholder="admin"
+                              className="apple-input w-full px-3.5 py-2.5 text-[13px]"
+                            />
+                          </label>
+                        )}
+
+                        <label className={`block ${dnsProvider === 'pihole' ? 'sm:col-span-2' : ''}`}>
+                          <span className="font-semibold text-[12px] text-[#7a7a7a] dark:text-[#cccccc] block mb-1.5">
+                            {dnsProvider === 'adguard' ? 'Password' : 'Password / API Token'}{' '}
+                            {dnsConfig?.passwordConfigured && (
+                              <span className="text-[#0066cc] dark:text-[#2997ff] font-normal">(in RAM)</span>
+                            )}
+                          </span>
+                          <div className="relative">
+                            <input
+                              type={showDnsPw ? 'text' : 'password'}
+                              value={dnsPassword}
+                              onChange={(e) => setDnsPassword(e.target.value)}
+                              placeholder={dnsConfig?.passwordConfigured ? 'Leave blank to keep' : 'Optional if no auth'}
+                              className="apple-input w-full pl-3.5 pr-9 py-2.5 text-[13px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowDnsPw((v) => !v)}
+                              aria-label={showDnsPw ? 'Hide secret' : 'Show secret'}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7a7a7a] hover:text-[#1d1d1f] dark:hover:text-white"
+                            >
+                              {showDnsPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </label>
+                      </div>
+                    </>
+                  )}
+
+                  {dnsError && (
+                    <div className="p-3 rounded-[11px] bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-start gap-2 text-[12px]">
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{dnsError}</span>
+                    </div>
+                  )}
+
+                  {dnsFeedback && (
+                    <div
+                      className={`p-3 rounded-[11px] flex items-start gap-2 text-[12px] ${
+                        dnsFeedback.ok
+                          ? 'bg-[#0066cc]/[0.08] text-[#0066cc] dark:text-[#2997ff]'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {dnsFeedback.ok ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      ) : (
+                        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                      )}
+                      <span>{dnsFeedback.message}</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-2 border-t border-[#f0f0f0] dark:border-white/[0.08]">
+                    <button type="submit" disabled={dnsSaving} className="apple-btn-primary px-6 py-2.5 text-[14px]">
+                      {dnsSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {dnsSaving ? 'Testing…' : dnsProvider === 'none' ? 'Save' : 'Save & Test'}
+                    </button>
+                  </div>
+                </form>
+              ) : tab === 'wifi' ? (
                 <div className="space-y-4 text-[13px]">
                   <div className="flex items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-2 text-[#1d1d1f] dark:text-white font-semibold text-[14px]">

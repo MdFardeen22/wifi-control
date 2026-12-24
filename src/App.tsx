@@ -8,17 +8,15 @@ import { SettingsModal } from './components/SettingsModal';
 import { ToastContainer } from './components/ToastContainer';
 import { useNetworkData } from './hooks/useNetworkData';
 import type { ActivityEvent, NetworkDevice } from './types/network';
-import { loadTheme, saveTheme } from './utils/deviceMeta';
 import { exportActivitiesToCsv, exportDevicesToCsv } from './utils/exportCsv';
 
 export function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => loadTheme());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'router' | 'wifi' | 'system'>('router');
+  const [settingsTab, setSettingsTab] = useState<'router' | 'wifi' | 'dns' | 'system'>('router');
   const [selectedMac, setSelectedMac] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const openSettings = (tab: 'router' | 'wifi' | 'system' = 'router') => {
+  const openSettings = (tab: 'router' | 'wifi' | 'dns' | 'system' = 'router') => {
     setSettingsTab(tab);
     setSettingsOpen(true);
   };
@@ -27,13 +25,12 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
+    if (network.theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
-    saveTheme(theme);
-  }, [theme]);
+  }, [network.theme]);
 
   // Global keyboard shortcuts: `/` focuses search, `r` triggers manual Scan
   useEffect(() => {
@@ -110,12 +107,12 @@ export function App() {
         autoRefreshPaused={network.autoRefreshPaused}
         alertsEnabled={network.alertsEnabled}
         isScanning={network.isScanning}
-        theme={theme}
+        theme={network.theme}
         onScanNow={() => void network.scanDevices(true)}
         onChangeInterval={network.setRefreshInterval}
         onTogglePause={network.toggleAutoRefreshPaused}
         onToggleAlerts={() => void network.setAlertsEnabled(!network.alertsEnabled)}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={network.toggleTheme}
         onOpenSettings={() => openSettings('router')}
       />
 
@@ -159,6 +156,7 @@ export function App() {
           activeBlocklist={network.activeBlocklist}
           schedules={network.schedules}
           activities={network.activities}
+          dnsConfig={network.dnsConfig}
           source={network.source}
           authStatus={network.authStatus}
           backendOnline={network.backendOnline}
@@ -176,9 +174,11 @@ export function App() {
           onDeleteSchedule={(id) => void network.deleteSchedule(id)}
           onClearActivities={() => void network.clearActivities()}
           onExportActivities={handleExportActivities}
+          onFetchDnsQueries={network.fetchDnsQueries}
           onOpenDetails={(device) => setSelectedMac(device.mac)}
           onExportCsv={handleExportCsv}
           onOpenSettings={() => openSettings('router')}
+          onOpenDnsSettings={() => openSettings('dns')}
           onRetryScan={() => void network.scanDevices(true)}
           onNotify={network.pushToast}
         />
@@ -188,10 +188,12 @@ export function App() {
         isOpen={settingsOpen}
         initialTab={settingsTab}
         config={network.publicConfig}
+        dnsConfig={network.dnsConfig}
         alertsEnabled={network.alertsEnabled}
         pinEnabled={network.pinEnabled}
         onClose={() => setSettingsOpen(false)}
         onSave={network.saveConfig}
+        onSaveDns={network.saveDnsConfig}
         onFetchWifiSettings={network.fetchWifiSettings}
         onUpdateWifiSettings={network.updateWifiSettings}
         onToggleAlerts={(enabled) => void network.setAlertsEnabled(enabled)}
@@ -203,6 +205,7 @@ export function App() {
 
       <DeviceDetailsModal
         device={selectedDevice}
+        dnsConfig={network.dnsConfig}
         detectedForms={
           selectedDevice
             ? network.detectedFormsByMac[selectedDevice.mac.toUpperCase()]
@@ -215,6 +218,7 @@ export function App() {
         onToggleBlock={(device, action) => void network.toggleDeviceAccess(device, action)}
         onPingDevice={network.pingDevice}
         onFetchHistory={network.fetchDeviceHistory}
+        onFetchDnsQueries={network.fetchDnsQueries}
         onTimedPause={(device, min) => void network.createTimedPause(device, min)}
         onCreateDailySchedule={(device, start, end) =>
           void network.createDailySchedule(device, start, end)

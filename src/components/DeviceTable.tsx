@@ -27,16 +27,20 @@ import type {
   AuthStatus,
   DataSource,
   DeviceSchedule,
+  DnsQueriesResponse,
   FilterKey,
   NetworkDevice,
+  PublicDnsConfig,
   SortDir,
   SortKey,
   TableTab,
   ToastItem,
 } from '../types/network';
+import { formatPrimaryTelemetry, hasDeviceTelemetry } from '../utils/dnsServiceLabel';
 import { formatDateTime12, formatHHMM12 } from '../utils/formatTime';
 import { BrandLogo } from './BrandLogo';
 import { DeviceIcon } from './DeviceIcon';
+import { DnsPanel } from './DnsPanel';
 import { SignalBars } from './SignalBars';
 import { DeviceTableSkeleton } from './Skeletons';
 
@@ -46,6 +50,7 @@ interface DeviceTableProps {
   activeBlocklist: NetworkDevice[];
   schedules: DeviceSchedule[];
   activities: ActivityEvent[];
+  dnsConfig: PublicDnsConfig | null;
   source: DataSource;
   authStatus: AuthStatus;
   backendOnline: boolean | null;
@@ -63,9 +68,11 @@ interface DeviceTableProps {
   onDeleteSchedule: (id: number) => void;
   onClearActivities: () => void;
   onExportActivities?: (events: ActivityEvent[]) => void;
+  onFetchDnsQueries: (params?: { client?: string; search?: string; limit?: number }) => Promise<DnsQueriesResponse>;
   onOpenDetails: (device: NetworkDevice) => void;
   onExportCsv: (devices: NetworkDevice[]) => void;
   onOpenSettings: () => void;
+  onOpenDnsSettings: () => void;
   onRetryScan: () => void;
   onNotify?: (
     message: string,
@@ -140,6 +147,7 @@ export function DeviceTable({
   activeBlocklist,
   schedules,
   activities,
+  dnsConfig,
   source,
   authStatus,
   backendOnline,
@@ -157,9 +165,11 @@ export function DeviceTable({
   onDeleteSchedule,
   onClearActivities,
   onExportActivities,
+  onFetchDnsQueries,
   onOpenDetails,
   onExportCsv,
   onOpenSettings,
+  onOpenDnsSettings,
   onRetryScan,
   onNotify,
 }: DeviceTableProps) {
@@ -375,7 +385,10 @@ export function DeviceTable({
     { key: 'blocklist', label: 'Blocked', count: activeBlocklist.length },
     { key: 'schedules', label: 'Schedules', count: schedules.length },
     { key: 'activity', label: 'Activity', count: activities.length },
+    { key: 'dns', label: 'DNS', count: 0 },
   ];
+
+  const anyTelemetry = useMemo(() => devices.some(hasDeviceTelemetry), [devices]);
 
   const selectedList = Array.from(selectedMacs);
 
@@ -408,29 +421,31 @@ export function DeviceTable({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (activeTab === 'activity') {
-              onExportActivities?.(filteredActivities);
-            } else {
-              onExportCsv(activeTab === 'offline' ? offlineDevices : filteredDevices);
+        {activeTab !== 'dns' && (
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === 'activity') {
+                onExportActivities?.(filteredActivities);
+              } else {
+                onExportCsv(activeTab === 'offline' ? offlineDevices : filteredDevices);
+              }
+            }}
+            disabled={
+              activeTab === 'activity'
+                ? filteredActivities.length === 0 || !onExportActivities
+                : activeTab === 'offline'
+                  ? offlineDevices.length === 0
+                  : filteredDevices.length === 0
             }
-          }}
-          disabled={
-            activeTab === 'activity'
-              ? filteredActivities.length === 0 || !onExportActivities
-              : activeTab === 'offline'
-                ? offlineDevices.length === 0
-                : filteredDevices.length === 0
-          }
-          aria-label="Export CSV"
-          title="Export CSV"
-          className="inline-flex items-center gap-1.5 text-[12px] apple-link disabled:opacity-35 py-2 shrink-0"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Export CSV</span>
-        </button>
+            aria-label="Export CSV"
+            title="Export CSV"
+            className="inline-flex items-center gap-1.5 text-[12px] apple-link disabled:opacity-35 py-2 shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Export CSV</span>
+          </button>
+        )}
       </div>
 
       {/* Subtle ARP notice */}
@@ -1010,6 +1025,15 @@ export function DeviceTable({
             </>
           )}
         </div>
+      ) : activeTab === 'dns' ? (
+        <DnsPanel
+          dnsConfig={dnsConfig}
+          devices={devices}
+          offlineDevices={offlineDevices}
+          onFetchQueries={onFetchDnsQueries}
+          onOpenDetails={onOpenDetails}
+          onOpenDnsSettings={onOpenDnsSettings}
+        />
       ) : showFullSkeleton ? (
         <DeviceTableSkeleton rows={6} />
       ) : backendOnline === false ? (
@@ -1105,6 +1129,7 @@ export function DeviceTable({
                       Signal <SortCaret active={sortKey === 'signal'} dir={sortDir} />
                     </button>
                   </th>
+                  {anyTelemetry && <th className="py-3.5 px-3 hidden xl:table-cell">Usage</th>}
                   <th className="py-3.5 px-6 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1299,6 +1324,13 @@ export function DeviceTable({
                         <td className="py-4 px-3 whitespace-nowrap">
                           <SignalBars signal={device.signal} band={device.band} />
                         </td>
+
+                        {/* Router Telemetry (auto-shown only when real values exist) */}
+                        {anyTelemetry && (
+                          <td className="py-4 px-3 hidden xl:table-cell font-mono tabular-nums text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/80 whitespace-nowrap">
+                            {formatPrimaryTelemetry(device) || '—'}
+                          </td>
+                        )}
 
                         {/* Actions */}
                         <td className="py-4 px-6 text-right whitespace-nowrap">

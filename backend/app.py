@@ -26,6 +26,12 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 import storage
+from dns_client import (
+    DnsConfig,
+    fetch_dns_queries,
+    public_dns_config,
+    sanitize_dns_url,
+)
 from arp_scanner import (
     _resolve_hostnames,
     configure_oui_cache,
@@ -127,7 +133,26 @@ _speedtest_lock = threading.Lock()
 _last_speedtest: Optional[Dict[str, Any]] = None
 _speedtest_running = False
 _pin_tokens: set[str] = set()
+def _load_initial_dns_config() -> DnsConfig:
+    provider = os.getenv("DNS_PROVIDER", "none").strip().lower()
+    if provider not in ("none", "adguard", "pihole"):
+        provider = "none"
+    raw_url = os.getenv("DNS_URL", "").strip()
+    try:
+        clean_url = sanitize_dns_url(raw_url)
+    except ValueError:
+        clean_url = ""
+    return DnsConfig(
+        provider=provider,
+        url=clean_url,
+        username=os.getenv("DNS_USERNAME", "").strip(),
+        password=os.getenv("DNS_PASSWORD", ""),
+        timeout=max(2, min(15, _int_env("DNS_TIMEOUT", 5))),
+    )
+
+
 _config: RouterConfig = _load_initial_config()
+_dns_config: DnsConfig = _load_initial_dns_config()
 _state: Dict[str, Any] = {
     "lastScan": None,
     "lastSource": "none",
@@ -815,6 +840,107 @@ def update_device_nickname():
     return jsonify({"ok": True, "mac": mac, "nickname": nickname or None})
 
 
+def _snapshot_dns_config() -> DnsConfig:
+    with _state_lock:
+        return DnsConfig(
+            provider=_dns_config.provider,
+            url=_dns_config.url,
+            username=_dns_config.username,
+            password=_dns_config.password,
+            timeout=_dns_config.timeout,
+        )
+
+
+@app.get("/api/dns/config")
+def get_dns_config():
+    return jsonify(public_dns_config(_snapshot_dns_config()))
+
+
+@app.post("/api/dns/config")
+def update_dns_config():
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "Invalid JSON body."}), 400
+
+    provider = str(body.get("provider") or "none").strip().lower()
+    if provider not in ("none", "adguard", "pihole"):
+        return jsonify({"ok": False, "error": "Provider must be none, adguard, or pihole."}), 400
+
+    raw_url = str(body.get("url") or "").strip()
+    try:
+        clean_url = sanitize_dns_url(raw_url) if provider != "none" else ""
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    if provider != "none" and not clean_url:
+        return jsonify({"ok": False, "error": "Server URL is required for AdGuard Home or Pi-hole."}), 400
+
+    username = str(body.get("username") or "").strip()
+    clear_pw = bool(body.get("clearPassword", False))
+    test_conn = bool(body.get("testConnection", False))
+    try:
+        timeout_val = max(2, min(15, int(body.get("timeout", 5))))
+    except (TypeError, ValueError):
+        timeout_val = 5
+
+    with _state_lock:
+        _dns_config.provider = provider
+        _dns_config.url = clean_url
+        _dns_config.username = username
+        _dns_config.timeout = timeout_val
+        if clear_pw:
+            _dns_config.password = ""
+        elif "password" in body and body.get("password") not in (None, ""):
+            _dns_config.password = str(body["password"])
+        snap = DnsConfig(
+            provider=_dns_config.provider,
+            url=_dns_config.url,
+            username=_dns_config.username,
+            password=_dns_config.password,
+            timeout=_dns_config.timeout,
+        )
+
+    test_result: Optional[Dict[str, Any]] = None
+    if test_conn and snap.provider != "none":
+        try:
+            res = fetch_dns_queries(snap, limit=10)
+            test_result = {
+                "ok": True,
+                "message": f"Connected to {snap.provider.title()} ({res.get('count', 0)} recent queries read).",
+            }
+        except Exception as exc:
+            test_result = {"ok": False, "message": str(exc) or "Could not reach DNS server."}
+
+    return jsonify(
+        {
+            "ok": True,
+            "config": public_dns_config(snap),
+            "testResult": test_result,
+            "message": "DNS integration updated in RAM." if snap.provider != "none" else "DNS integration disabled.",
+        }
+    )
+
+
+@app.get("/api/dns/queries")
+def get_dns_queries():
+    cfg = _snapshot_dns_config()
+    client_ip = str(request.args.get("client") or "").strip() or None
+    search = str(request.args.get("search") or "").strip() or None
+    try:
+        limit = max(1, min(500, int(request.args.get("limit", 120))))
+    except ValueError:
+        limit = 120
+
+    try:
+        res = fetch_dns_queries(cfg, limit=limit, client_ip=client_ip, search=search)
+        return jsonify(res)
+    except PermissionError as exc:
+        return jsonify({"ok": False, "configured": True, "provider": cfg.provider, "queries": [], "topDomains": [], "error": str(exc)}), 401
+    except requests.RequestException:
+        return jsonify({"ok": False, "configured": True, "provider": cfg.provider, "queries": [], "topDomains": [], "error": f"Could not reach {cfg.provider.title()} at {cfg.url}."}), 502
+    except Exception as exc:
+        return jsonify({"ok": False, "configured": True, "provider": cfg.provider, "queries": [], "topDomains": [], "error": str(exc) or "DNS query fetch failed."}), 502
+
+
 @app.get("/api/speedtest")
 def get_speedtest_status():
     with _state_lock:
@@ -1062,6 +1188,46 @@ def post_backup():
         f"{counts['nicknames']} nicknames • {counts['trusted']} trusted • {counts['schedules']} schedules",
     )
     return jsonify({"ok": True, "restored": counts})
+
+
+@app.get("/api/preferences")
+def get_preferences():
+    return jsonify(storage.get_preferences())
+
+
+@app.post("/api/preferences")
+def save_preferences():
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "Invalid JSON body."}), 400
+
+    theme: Optional[str] = None
+    if "theme" in body:
+        t = str(body["theme"]).strip().lower()
+        if t not in ("dark", "light"):
+            return jsonify({"ok": False, "error": "theme must be 'dark' or 'light'."}), 400
+        theme = t
+
+    refresh_interval: Optional[int] = None
+    if "refreshInterval" in body:
+        try:
+            ri = int(body["refreshInterval"])
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid refreshInterval."}), 400
+        if ri not in (0, 10, 15, 30, 60):
+            return jsonify({"ok": False, "error": "refreshInterval must be 0, 10, 15, 30, or 60."}), 400
+        refresh_interval = ri
+
+    alerts_enabled: Optional[bool] = None
+    if "alertsEnabled" in body:
+        alerts_enabled = bool(body["alertsEnabled"])
+
+    prefs = storage.update_preferences(
+        theme=theme,
+        refresh_interval=refresh_interval,
+        alerts_enabled=alerts_enabled,
+    )
+    return jsonify({"ok": True, **prefs})
 
 
 @app.get("/api/auth/status")

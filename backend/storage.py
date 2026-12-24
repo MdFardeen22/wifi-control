@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import secrets
 import sqlite3
 import threading
@@ -110,9 +111,13 @@ def init_db() -> None:
                 );
                 """
             )
-            # Migrate older SQLite DBs created before activity_log.mac existed
+            # Migrate older SQLite DBs created before activity_log.mac or devices.telemetry_json existed
             try:
                 conn.execute("ALTER TABLE activity_log ADD COLUMN mac TEXT")
+            except sqlite3.OperationalError:
+                pass
+            try:
+                conn.execute("ALTER TABLE devices ADD COLUMN telemetry_json TEXT")
             except sqlite3.OperationalError:
                 pass
             conn.execute("CREATE INDEX IF NOT EXISTS idx_act_mac ON activity_log (mac, id)")
@@ -270,8 +275,22 @@ def _is_placeholder_name(value: Optional[str]) -> bool:
 
 # ── Devices & History ──────────────────────────────────────────────────────────
 
+_TELEMETRY_KEYS = (
+    "linkRateMbps",
+    "txRateMbps",
+    "rxRateMbps",
+    "txBytes",
+    "rxBytes",
+    "txPackets",
+    "rxPackets",
+    "connectedTime",
+    "leaseRemaining",
+    "wifiStandard",
+)
+
+
 def _row_to_device(row: sqlite3.Row) -> Dict[str, Any]:
-    return {
+    out: Dict[str, Any] = {
         "id": row["mac"],
         "mac": row["mac"],
         "name": row["name"],
@@ -292,6 +311,17 @@ def _row_to_device(row: sqlite3.Row) -> Dict[str, Any]:
         "trusted": bool(row["trusted"]),
         "nickname": row["nickname"] or None,
     }
+    raw_tel = row["telemetry_json"] if "telemetry_json" in row.keys() else None
+    if raw_tel:
+        try:
+            parsed = json.loads(raw_tel)
+            if isinstance(parsed, dict):
+                for k in _TELEMETRY_KEYS:
+                    if parsed.get(k) is not None:
+                        out[k] = parsed[k]
+        except Exception:
+            pass
+    return out
 
 
 def record_scan_snapshot(
@@ -459,13 +489,16 @@ def record_scan_snapshot(
                         )
 
                 # Upsert device metadata (preserve trusted & nickname across scans)
+                telemetry_obj = {k: dev.get(k) for k in _TELEMETRY_KEYS if dev.get(k) is not None}
+                telemetry_json = json.dumps(telemetry_obj) if telemetry_obj else None
+
                 conn.execute(
                     """
                     INSERT INTO devices (
                         mac, name, hostname, ip, vendor, brand, brand_source, band, signal,
                         status, type, is_randomized_mac, is_gateway, source, first_seen,
-                        last_seen, trusted, nickname
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        last_seen, trusted, nickname, telemetry_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(mac) DO UPDATE SET
                         name = excluded.name,
                         hostname = COALESCE(excluded.hostname, devices.hostname),
@@ -480,7 +513,8 @@ def record_scan_snapshot(
                         is_randomized_mac = excluded.is_randomized_mac,
                         is_gateway = excluded.is_gateway,
                         source = excluded.source,
-                        last_seen = excluded.last_seen
+                        last_seen = excluded.last_seen,
+                        telemetry_json = COALESCE(excluded.telemetry_json, devices.telemetry_json)
                     """,
                     (
                         mac,
@@ -501,6 +535,7 @@ def record_scan_snapshot(
                         scan_time,
                         1 if trusted else 0,
                         nickname,
+                        telemetry_json,
                     ),
                 )
 
@@ -929,6 +964,67 @@ def import_backup(payload: Dict[str, Any]) -> Dict[str, int]:
             }
         finally:
             conn.close()
+
+
+def get_preferences() -> Dict[str, Any]:
+    with _db_lock:
+        conn = _connect()
+        try:
+            rows = conn.execute(
+                "SELECT key, value FROM settings WHERE key IN ('pref_theme', 'pref_refresh_interval', 'pref_alerts_enabled')"
+            ).fetchall()
+            data = {str(r["key"]): str(r["value"]) for r in rows}
+        finally:
+            conn.close()
+
+    theme = data.get("pref_theme", "dark")
+    if theme not in ("dark", "light"):
+        theme = "dark"
+    try:
+        refresh_interval = int(data.get("pref_refresh_interval", "15"))
+    except ValueError:
+        refresh_interval = 15
+    if refresh_interval not in (0, 10, 15, 30, 60):
+        refresh_interval = 15
+    alerts_enabled = data.get("pref_alerts_enabled", "0") == "1"
+
+    return {
+        "theme": theme,
+        "refreshInterval": refresh_interval,
+        "alertsEnabled": alerts_enabled,
+    }
+
+
+def update_preferences(
+    theme: Optional[str] = None,
+    refresh_interval: Optional[int] = None,
+    alerts_enabled: Optional[bool] = None,
+) -> Dict[str, Any]:
+    updates: List[Tuple[str, str]] = []
+    if theme in ("dark", "light"):
+        updates.append(("pref_theme", theme))
+    if refresh_interval is not None and refresh_interval in (0, 10, 15, 30, 60):
+        updates.append(("pref_refresh_interval", str(refresh_interval)))
+    if alerts_enabled is not None:
+        updates.append(("pref_alerts_enabled", "1" if alerts_enabled else "0"))
+
+    if updates:
+        with _db_lock:
+            conn = _connect()
+            try:
+                for key, val in updates:
+                    conn.execute(
+                        """
+                        INSERT INTO settings (key, value) VALUES (?, ?)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                        """,
+                        (key, val),
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+
+    return get_preferences()
 
 
 # ── Optional Admin PIN Lock (salted PBKDF2-HMAC-SHA256) ────────────────────────

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import ipaddress
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -452,6 +453,222 @@ def _extract_router_info(html: str, ssid_idx: str = "0") -> Dict[str, Optional[s
     return info
 
 
+_RATE_UNIT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(gbps|mbps|kbps|g|m|k)?\b", re.IGNORECASE)
+_BYTE_UNIT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(tb|gb|mb|kb|bytes?|b)\b", re.IGNORECASE)
+_WIFI_STD_RE = re.compile(r"\b(802\.11(?:ax|ac|n|g|b|a)|wi-?fi\s*[4567]|11(?:ax|ac|n|g|b|a))\b", re.IGNORECASE)
+_DURATION_RE = re.compile(r"(?:\d+\s*d(?:ays?)?[,\s]+)?\d{1,3}:\d{2}(?::\d{2})?|\d+\s*(?:d|h|m|s)\b(?:\s*\d+\s*(?:h|m|s)\b){0,3}", re.IGNORECASE)
+
+_TELEMETRY_KEYS = (
+    "linkRateMbps",
+    "txRateMbps",
+    "rxRateMbps",
+    "txBytes",
+    "rxBytes",
+    "txPackets",
+    "rxPackets",
+    "connectedTime",
+    "leaseRemaining",
+    "wifiStandard",
+)
+
+
+def _parse_rate_mbps(raw: str) -> Optional[float]:
+    m = _RATE_UNIT_RE.search(raw.strip())
+    if not m:
+        return None
+    try:
+        val = float(m.group(1))
+    except ValueError:
+        return None
+    unit = (m.group(2) or "mbps").lower()
+    if unit in ("gbps", "g"):
+        val *= 1000.0
+    elif unit in ("kbps", "k"):
+        val /= 1000.0
+    if val <= 0 or val > 20000:
+        return None
+    return round(val, 1)
+
+
+def _parse_byte_count(raw: str, assume_bytes_if_plain: bool = False) -> Optional[int]:
+    s = raw.strip().replace(",", "")
+    if not s or s in ("--", "-", "N/A"):
+        return None
+    m = _BYTE_UNIT_RE.fullmatch(s)
+    if m:
+        val = float(m.group(1))
+        unit = m.group(2).lower()
+        mult = {
+            "b": 1,
+            "byte": 1,
+            "bytes": 1,
+            "kb": 1024,
+            "mb": 1024 ** 2,
+            "gb": 1024 ** 3,
+            "tb": 1024 ** 4,
+        }.get(unit, 1)
+        return int(val * mult)
+    if assume_bytes_if_plain and re.fullmatch(r"\d+", s):
+        return int(s)
+    return None
+
+
+def _parse_int_count(raw: str) -> Optional[int]:
+    s = raw.strip().replace(",", "")
+    if re.fullmatch(r"\d+", s):
+        return int(s)
+    return None
+
+
+def _parse_wifi_standard(raw: str) -> Optional[str]:
+    m = _WIFI_STD_RE.search(raw)
+    if not m:
+        return None
+    tok = m.group(1).lower().replace(" ", "")
+    mapping = {
+        "11ax": "802.11ax",
+        "11ac": "802.11ac",
+        "11n": "802.11n",
+        "11g": "802.11g",
+        "11b": "802.11b",
+        "11a": "802.11a",
+        "wifi4": "Wi-Fi 4",
+        "wifi5": "Wi-Fi 5",
+        "wifi6": "Wi-Fi 6",
+        "wifi7": "Wi-Fi 7",
+    }
+    return mapping.get(tok, m.group(1))
+
+
+def _table_header_labels(table: Any) -> List[str]:
+    """Return lowercase column header strings for an HTML table when present."""
+    if not table:
+        return []
+    thead = table.find("thead")
+    header_tr = thead.find("tr") if thead else None
+    if header_tr is None:
+        first_tr = table.find("tr")
+        if first_tr is not None and not MAC_RE.search(first_tr.get_text(" ", strip=True)):
+            header_tr = first_tr
+    if header_tr is None:
+        return []
+    return [c.get_text(" ", strip=True).lower() for c in header_tr.find_all(["th", "td"])]
+
+
+def _extract_row_telemetry(cells: List[str], headers: List[str], row_text: str) -> Dict[str, Any]:
+    """Extract real per-device rate, bytes, packets, uptime, lease, and Wi-Fi standard."""
+    out: Dict[str, Any] = {}
+    if headers and len(headers) == len(cells):
+        for hdr, val in zip(headers, cells):
+            v = val.strip()
+            if not v or v in ("--", "-", "N/A", "Unknown"):
+                continue
+            if any(k in hdr for k in ("tx rate", "txrate", "tx speed", "send rate", "uplink rate")):
+                rate = _parse_rate_mbps(v)
+                if rate is not None:
+                    out.setdefault("txRateMbps", rate)
+            elif any(k in hdr for k in ("rx rate", "rxrate", "rx speed", "recv rate", "downlink rate")):
+                rate = _parse_rate_mbps(v)
+                if rate is not None:
+                    out.setdefault("rxRateMbps", rate)
+            elif any(k in hdr for k in ("link rate", "phy rate", "speed", "data rate", "max rate", "rate")):
+                rate = _parse_rate_mbps(v)
+                if rate is not None:
+                    out.setdefault("linkRateMbps", rate)
+            elif any(k in hdr for k in ("tx byte", "txbyte", "bytes sent", "sent byte", "upload", "tx oct")):
+                b = _parse_byte_count(v, assume_bytes_if_plain=True)
+                if b is not None:
+                    out.setdefault("txBytes", b)
+            elif any(k in hdr for k in ("rx byte", "rxbyte", "bytes recv", "bytes received", "download", "rx oct")):
+                b = _parse_byte_count(v, assume_bytes_if_plain=True)
+                if b is not None:
+                    out.setdefault("rxBytes", b)
+            elif any(k in hdr for k in ("tx packet", "tx pkt", "txpacket", "pkts sent")):
+                p = _parse_int_count(v)
+                if p is not None:
+                    out.setdefault("txPackets", p)
+            elif any(k in hdr for k in ("rx packet", "rx pkt", "rxpacket", "pkts recv")):
+                p = _parse_int_count(v)
+                if p is not None:
+                    out.setdefault("rxPackets", p)
+            elif any(k in hdr for k in ("lease", "expire", "remaining")):
+                if len(v) <= 40:
+                    out.setdefault("leaseRemaining", v)
+            elif any(k in hdr for k in ("uptime", "connect time", "connected", "assoc", "duration")):
+                if len(v) <= 40 and not MAC_RE.search(v) and not IPV4_RE.fullmatch(v):
+                    out.setdefault("connectedTime", v)
+            elif any(k in hdr for k in ("mode", "standard", "protocol", "wireless", "phy")):
+                std = _parse_wifi_standard(v)
+                if std:
+                    out.setdefault("wifiStandard", std)
+
+    if "wifiStandard" not in out:
+        std = _parse_wifi_standard(row_text)
+        if std:
+            out["wifiStandard"] = std
+    if "linkRateMbps" not in out and "txRateMbps" not in out and "rxRateMbps" not in out:
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(mbps|gbps)\b", row_text, re.IGNORECASE)
+        if m:
+            rate = _parse_rate_mbps(m.group(0))
+            if rate is not None:
+                out["linkRateMbps"] = rate
+    if "connectedTime" not in out and any(k in " ".join(headers) for k in ("time", "duration")):
+        m = _DURATION_RE.search(row_text)
+        if m:
+            out["connectedTime"] = m.group(0).strip()
+    return out
+
+
+def _extract_json_telemetry(node: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for k, v in node.items():
+        if isinstance(v, (dict, list)) or v is None:
+            continue
+        kl = k.lower()
+        vs = str(v).strip()
+        if not vs or vs in ("--", "-", "N/A"):
+            continue
+        if any(tok in kl for tok in ("txrate", "tx_rate", "txspeed", "tx_speed")):
+            rate = _parse_rate_mbps(vs)
+            if rate is not None:
+                out["txRateMbps"] = rate
+        elif any(tok in kl for tok in ("rxrate", "rx_rate", "rxspeed", "rx_speed")):
+            rate = _parse_rate_mbps(vs)
+            if rate is not None:
+                out["rxRateMbps"] = rate
+        elif any(tok in kl for tok in ("linkrate", "link_rate", "phyrate", "phy_rate", "datarate", "speed")):
+            rate = _parse_rate_mbps(vs)
+            if rate is not None:
+                out.setdefault("linkRateMbps", rate)
+        elif any(tok in kl for tok in ("txbyte", "tx_byte", "sentbyte", "bytes_sent", "uploadbyte")):
+            b = _parse_byte_count(vs, assume_bytes_if_plain=True)
+            if b is not None:
+                out["txBytes"] = b
+        elif any(tok in kl for tok in ("rxbyte", "rx_byte", "recvbyte", "bytes_recv", "downloadbyte")):
+            b = _parse_byte_count(vs, assume_bytes_if_plain=True)
+            if b is not None:
+                out["rxBytes"] = b
+        elif any(tok in kl for tok in ("txpkt", "tx_pkt", "txpacket", "tx_packet")):
+            p = _parse_int_count(vs)
+            if p is not None:
+                out["txPackets"] = p
+        elif any(tok in kl for tok in ("rxpkt", "rx_pkt", "rxpacket", "rx_packet")):
+            p = _parse_int_count(vs)
+            if p is not None:
+                out["rxPackets"] = p
+        elif any(tok in kl for tok in ("lease", "expire")):
+            if len(vs) <= 40:
+                out["leaseRemaining"] = vs
+        elif any(tok in kl for tok in ("uptime", "connectedtime", "connected_time", "assoc_time", "duration")):
+            if len(vs) <= 40:
+                out["connectedTime"] = vs
+        elif any(tok in kl for tok in ("standard", "phymode", "wirelessmode", "wifi_mode")):
+            std = _parse_wifi_standard(vs)
+            if std:
+                out["wifiStandard"] = std
+    return out
+
+
 def _parse_json_devices(data: Any, page_hint: str = "") -> List[Dict[str, Any]]:
     """Recursively pull real device entries from any JSON list/object containing MAC+IP or MAC."""
     results: List[Dict[str, Any]] = []
@@ -502,25 +719,25 @@ def _parse_json_devices(data: Any, page_hint: str = "") -> List[Dict[str, Any]]:
                 display = name_val or (
                     vendor if vendor not in ("Unknown Vendor", "Private / Randomized MAC") else f"Device {ip_val or mac_val}"
                 )
-                results.append(
-                    {
-                        "id": mac_val,
-                        "name": display,
-                        "hostname": name_val,
-                        "ip": ip_val or "Unknown",
-                        "mac": mac_val,
-                        "vendor": vendor,
-                        "brand": brand,
-                        "brandSource": brand_source,
-                        "band": _detect_band(band_hint),
-                        "signal": rssi_val,
-                        "status": "Blocked" if blocked else "Online",
-                        "type": infer_device_type(name_val, f"{vendor} {brand}"),
-                        "isRandomizedMac": is_randomized_mac(mac_val),
-                        "source": "router",
-                        "lastSeen": None,
-                    }
-                )
+                entry: Dict[str, Any] = {
+                    "id": mac_val,
+                    "name": display,
+                    "hostname": name_val,
+                    "ip": ip_val or "Unknown",
+                    "mac": mac_val,
+                    "vendor": vendor,
+                    "brand": brand,
+                    "brandSource": brand_source,
+                    "band": _detect_band(band_hint),
+                    "signal": rssi_val,
+                    "status": "Blocked" if blocked else "Online",
+                    "type": infer_device_type(name_val, f"{vendor} {brand}"),
+                    "isRandomizedMac": is_randomized_mac(mac_val),
+                    "source": "router",
+                    "lastSeen": None,
+                }
+                entry.update(_extract_json_telemetry(node))
+                results.append(entry)
 
     walk(data)
     return results
@@ -531,7 +748,8 @@ def _parse_html_devices(html: str, page_hint: str = "") -> List[Dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
     devices: List[Dict[str, Any]] = []
 
-    # 1. Inspect HTML tables
+    # 1. Inspect HTML tables (cache column headers per table for telemetry extraction)
+    table_headers_cache: Dict[int, List[str]] = {}
     for tr in soup.find_all("tr"):
         row_text = tr.get_text(" | ", strip=True)
         mac_match = MAC_RE.search(row_text)
@@ -567,7 +785,12 @@ def _parse_html_devices(html: str, page_hint: str = "") -> List[Dict[str, Any]]:
 
         table_parent = tr.find_parent("table")
         heading_ctx = page_hint
+        headers: List[str] = []
         if table_parent:
+            tid = id(table_parent)
+            if tid not in table_headers_cache:
+                table_headers_cache[tid] = _table_header_labels(table_parent)
+            headers = table_headers_cache[tid]
             prev_heading = table_parent.find_previous(["h1", "h2", "h3", "h4", "legend", "caption", "div"])
             if prev_heading:
                 heading_ctx += " " + prev_heading.get_text(" ", strip=True)[:120]
@@ -588,25 +811,25 @@ def _parse_html_devices(html: str, page_hint: str = "") -> List[Dict[str, Any]]:
             vendor if vendor not in ("Unknown Vendor", "Private / Randomized MAC") else f"Device {ip_val}"
         )
 
-        devices.append(
-            {
-                "id": mac,
-                "name": display_name,
-                "hostname": hostname,
-                "ip": ip_val,
-                "mac": mac,
-                "vendor": vendor,
-                "brand": brand,
-                "brandSource": brand_source,
-                "band": band,
-                "signal": rssi,
-                "status": "Blocked" if is_blocked else "Online",
-                "type": infer_device_type(hostname, f"{vendor} {brand}"),
-                "isRandomizedMac": is_randomized_mac(mac),
-                "source": "router",
-                "lastSeen": None,
-            }
-        )
+        entry: Dict[str, Any] = {
+            "id": mac,
+            "name": display_name,
+            "hostname": hostname,
+            "ip": ip_val,
+            "mac": mac,
+            "vendor": vendor,
+            "brand": brand,
+            "brandSource": brand_source,
+            "band": band,
+            "signal": rssi,
+            "status": "Blocked" if is_blocked else "Online",
+            "type": infer_device_type(hostname, f"{vendor} {brand}"),
+            "isRandomizedMac": is_randomized_mac(mac),
+            "source": "router",
+            "lastSeen": None,
+        }
+        entry.update(_extract_row_telemetry(cells, headers, row_text))
+        devices.append(entry)
 
     # 2. Fallback: scan inline script lines that pair a MAC with an optional IPv4 or RSSI
     if not devices:
@@ -704,6 +927,18 @@ def _merge_devices(buckets: List[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
                 existing["band"] = dev["band"]
             if existing.get("signal") is None and dev.get("signal") is not None:
                 existing["signal"] = dev["signal"]
+            for tk in _TELEMETRY_KEYS:
+                val = dev.get(tk)
+                if val is None or val == "":
+                    continue
+                if existing.get(tk) is None or existing.get(tk) == "":
+                    existing[tk] = val
+                elif tk in ("txBytes", "rxBytes", "txPackets", "rxPackets"):
+                    try:
+                        if int(val) > int(existing[tk]):
+                            existing[tk] = val
+                    except (TypeError, ValueError):
+                        pass
             if dev.get("status") == "Blocked":
                 existing["status"] = "Blocked"
     result = list(merged.values())

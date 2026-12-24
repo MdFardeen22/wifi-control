@@ -12,32 +12,26 @@ import type {
   DeviceHistoryResponse,
   DevicesApiResponse,
   DeviceSchedule,
+  DnsQueriesResponse,
   HealthApiResponse,
   MetricsPoint,
   NetworkDevice,
   PingResult,
+  PublicDnsConfig,
   PublicRouterConfig,
   RouterInfo,
   SpeedTestResponse,
   SpeedTestResult,
   ToastItem,
   UpdateConfigResponse,
+  UpdateDnsConfigPayload,
+  UpdateDnsConfigResponse,
   UpdateRouterConfigPayload,
   WifiSettingsResponse,
   WifiUpdatePayload,
   WifiUpdateResponse,
 } from '../types/network';
-import {
-  loadAlertsEnabled,
-  loadNicknames,
-  loadPinToken,
-  loadRefreshInterval,
-  saveAlertsEnabled,
-  saveNickname,
-  savePinToken,
-  saveRefreshInterval,
-  type NicknameMap,
-} from '../utils/deviceMeta';
+import { loadPinToken, savePinToken } from '../utils/deviceMeta';
 import { formatHHMM12 } from '../utils/formatTime';
 
 const MAX_ACTIVITY_ITEMS = 120;
@@ -52,7 +46,6 @@ export function useNetworkData() {
   const [activeBlocklist, setActiveBlocklist] = useState<NetworkDevice[]>([]);
   const [metricsHistory, setMetricsHistory] = useState<MetricsPoint[]>([]);
   const [schedules, setSchedules] = useState<DeviceSchedule[]>([]);
-  const [nicknames, setNicknames] = useState<NicknameMap>(() => loadNicknames());
   const [source, setSource] = useState<DataSource>('none');
   const [arpMethod, setArpMethod] = useState<string | null>(null);
   const [scraperMethod, setScraperMethod] = useState<string>('none');
@@ -62,6 +55,7 @@ export function useNetworkData() {
   const [routerInfo, setRouterInfo] = useState<RouterInfo | null>(null);
   const [health, setHealth] = useState<HealthApiResponse | null>(null);
   const [publicConfig, setPublicConfig] = useState<PublicRouterConfig | null>(null);
+  const [dnsConfig, setDnsConfig] = useState<PublicDnsConfig | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
@@ -69,11 +63,12 @@ export function useNetworkData() {
   const [hasCompletedFirstScan, setHasCompletedFirstScan] = useState(false);
   const [lastScan, setLastScan] = useState<string | null>(null);
 
-  // Configurable auto-refresh + pause
-  const [refreshInterval, setRefreshIntervalState] = useState<number>(() => loadRefreshInterval());
+  // SQLite-backed UI preferences (defaults until /api/preferences loads)
+  const [theme, setThemeState] = useState<'dark' | 'light'>('dark');
+  const [refreshInterval, setRefreshIntervalState] = useState<number>(15);
   const [autoRefreshPaused, setAutoRefreshPaused] = useState(false);
-  const [countdown, setCountdown] = useState<number>(() => loadRefreshInterval() || 15);
-  const [alertsEnabled, setAlertsEnabledState] = useState<boolean>(() => loadAlertsEnabled());
+  const [countdown, setCountdown] = useState<number>(15);
+  const [alertsEnabled, setAlertsEnabledState] = useState<boolean>(false);
   const [lockoutCooldownSec, setLockoutCooldownSec] = useState<number>(0);
 
   // Optional PIN lock
@@ -97,16 +92,12 @@ export function useNetworkData() {
   const wifiLoadingRef = useRef(false);
   const hasBaselineRef = useRef(false);
   const previousDeviceMapRef = useRef<Map<string, NetworkDevice>>(new Map());
-  const nicknamesRef = useRef<NicknameMap>(nicknames);
   const activitiesCountRef = useRef(0);
   const alertsRef = useRef(alertsEnabled);
   const pinTokenRef = useRef(pinToken);
   const refreshIntervalRef = useRef(refreshInterval);
   const pausedRef = useRef(autoRefreshPaused);
 
-  useEffect(() => {
-    nicknamesRef.current = nicknames;
-  }, [nicknames]);
   useEffect(() => {
     activitiesCountRef.current = activities.length;
   }, [activities.length]);
@@ -218,9 +209,11 @@ export function useNetworkData() {
         if (ad.pinEnabled && !ad.unlocked) return false;
       }
 
-      const [healthRes, configRes] = await Promise.all([
+      const [healthRes, configRes, dnsCfgRes, prefsRes] = await Promise.all([
         apiFetch('/api/health'),
         apiFetch('/api/config'),
+        apiFetch('/api/dns/config'),
+        apiFetch('/api/preferences'),
       ]);
       if (healthRes.ok) {
         const healthData = (await healthRes.json()) as HealthApiResponse;
@@ -232,6 +225,28 @@ export function useNetworkData() {
       if (configRes.ok) {
         const cfgData = (await configRes.json()) as PublicRouterConfig;
         setPublicConfig(cfgData);
+      }
+      if (dnsCfgRes.ok) {
+        const dnsData = (await dnsCfgRes.json()) as PublicDnsConfig;
+        setDnsConfig(dnsData);
+      }
+      if (prefsRes.ok) {
+        const prefs = (await prefsRes.json()) as {
+          theme?: 'dark' | 'light';
+          refreshInterval?: number;
+          alertsEnabled?: boolean;
+        };
+        if (prefs.theme === 'light' || prefs.theme === 'dark') {
+          setThemeState(prefs.theme);
+        }
+        if (typeof prefs.refreshInterval === 'number' && [0, 10, 15, 30, 60].includes(prefs.refreshInterval)) {
+          setRefreshIntervalState(prefs.refreshInterval);
+          setAutoRefreshPaused(prefs.refreshInterval === 0);
+          if (prefs.refreshInterval > 0) setCountdown(prefs.refreshInterval);
+        }
+        if (typeof prefs.alertsEnabled === 'boolean') {
+          setAlertsEnabledState(prefs.alertsEnabled);
+        }
       }
       return true;
     } catch {
@@ -460,9 +475,32 @@ export function useNetworkData() {
     return () => window.clearInterval(timer);
   }, [pinUnlocked, scanDevices]);
 
+  const savePreferences = useCallback(
+    async (patch: { theme?: 'dark' | 'light'; refreshInterval?: number; alertsEnabled?: boolean }) => {
+      try {
+        await apiFetch('/api/preferences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+      } catch {
+        // Keep UI responsive even if backend is temporarily offline
+      }
+    },
+    [apiFetch]
+  );
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      void savePreferences({ theme: next });
+      return next;
+    });
+  }, [savePreferences]);
+
   const setRefreshInterval = useCallback((seconds: number) => {
     setRefreshIntervalState(seconds);
-    saveRefreshInterval(seconds);
+    void savePreferences({ refreshInterval: seconds });
     if (seconds === 0) {
       setAutoRefreshPaused(true);
       pushToast('Automatic scanning switched to Manual mode.', 'info', 'Auto-refresh updated', 2600);
@@ -471,19 +509,19 @@ export function useNetworkData() {
       setCountdown(seconds);
       pushToast(`Auto-refresh set to every ${seconds} seconds.`, 'success', 'Auto-refresh updated', 2600);
     }
-  }, [pushToast]);
+  }, [pushToast, savePreferences]);
 
   const toggleAutoRefreshPaused = useCallback(() => {
     setAutoRefreshPaused((prev) => {
       const next = !prev;
       if (!next && refreshIntervalRef.current === 0) {
         setRefreshIntervalState(15);
-        saveRefreshInterval(15);
+        void savePreferences({ refreshInterval: 15 });
         setCountdown(15);
       }
       return next;
     });
-  }, []);
+  }, [savePreferences]);
 
   const setAlertsEnabled = useCallback(async (enabled: boolean) => {
     if (enabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -492,7 +530,7 @@ export function useNetworkData() {
         if (perm !== 'granted') {
           pushToast('Browser notification permission was denied.', 'warning', 'Alerts not enabled');
           setAlertsEnabledState(false);
-          saveAlertsEnabled(false);
+          void savePreferences({ alertsEnabled: false });
           return;
         }
       } catch {
@@ -500,7 +538,7 @@ export function useNetworkData() {
       }
     }
     setAlertsEnabledState(enabled);
-    saveAlertsEnabled(enabled);
+    void savePreferences({ alertsEnabled: enabled });
     pushToast(
       enabled
         ? 'You will be alerted when a new untrusted device joins.'
@@ -509,7 +547,7 @@ export function useNetworkData() {
       enabled ? 'Alerts enabled' : 'Alerts disabled',
       3000
     );
-  }, [pushToast]);
+  }, [pushToast, savePreferences]);
 
   const clearActivities = useCallback(async () => {
     const count = activitiesCountRef.current;
@@ -530,18 +568,23 @@ export function useNetworkData() {
 
   const updateNickname = useCallback(
     (mac: string, nickname: string) => {
-      const updated = saveNickname(mac, nickname);
-      setNicknames(updated);
+      const norm = mac.toUpperCase();
       const trimmed = nickname.trim();
+      setRawDevices((prev) =>
+        prev.map((d) => (d.mac.toUpperCase() === norm ? { ...d, nickname: trimmed || undefined } : d))
+      );
+      setOfflineDevices((prev) =>
+        prev.map((d) => (d.mac.toUpperCase() === norm ? { ...d, nickname: trimmed || undefined } : d))
+      );
       void apiFetch('/api/devices/nickname', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mac, nickname: trimmed }),
+        body: JSON.stringify({ mac: norm, nickname: trimmed }),
       }).then(() => fetchPersistentHistory()).catch(() => {});
       pushToast(
         trimmed
-          ? `${mac.toUpperCase()} renamed to "${trimmed}".`
-          : `Restored default device name for ${mac.toUpperCase()}.`,
+          ? `${norm} renamed to "${trimmed}".`
+          : `Restored default device name for ${norm}.`,
         'success',
         trimmed ? 'Nickname saved' : 'Nickname cleared',
         3400
@@ -600,6 +643,48 @@ export function useNetworkData() {
       } catch {
         return null;
       }
+    },
+    [apiFetch]
+  );
+
+  const saveDnsConfig = useCallback(
+    async (payload: UpdateDnsConfigPayload): Promise<UpdateDnsConfigResponse> => {
+      const res = await apiFetch('/api/dns/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as UpdateDnsConfigResponse;
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Failed to save DNS config (HTTP ${res.status})`);
+      }
+      setDnsConfig(data.config);
+      if (data.testResult) {
+        pushToast(
+          data.testResult.message,
+          data.testResult.ok ? 'success' : 'warning',
+          data.testResult.ok ? 'DNS connected' : 'DNS test failed'
+        );
+      } else {
+        pushToast(data.message, 'success', 'DNS settings saved');
+      }
+      return data;
+    },
+    [apiFetch, pushToast]
+  );
+
+  const fetchDnsQueries = useCallback(
+    async (params?: { client?: string; search?: string; limit?: number }): Promise<DnsQueriesResponse> => {
+      const qs = new URLSearchParams();
+      if (params?.client) qs.set('client', params.client);
+      if (params?.search) qs.set('search', params.search);
+      qs.set('limit', String(params?.limit ?? 120));
+      const res = await apiFetch(`/api/dns/queries?${qs.toString()}`);
+      const data = (await res.json()) as DnsQueriesResponse;
+      if (!res.ok && !data.error) {
+        throw new Error(`DNS query failed (HTTP ${res.status})`);
+      }
+      return data;
     },
     [apiFetch]
   );
@@ -899,11 +984,7 @@ export function useNetworkData() {
       const res = await apiFetch('/api/backup');
       if (!res.ok) throw new Error('Backup failed');
       const data = (await res.json()) as BackupPayload;
-      const merged: BackupPayload = {
-        ...data,
-        nicknames: { ...nicknamesRef.current, ...data.nicknames },
-      };
-      const blob = new Blob([JSON.stringify(merged, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -935,14 +1016,6 @@ export function useNetworkData() {
         };
         if (!res.ok || !data.ok) {
           throw new Error(data.error || 'Import failed');
-        }
-        // Mirror imported nicknames to localStorage immediately
-        if (payload.nicknames) {
-          let nextMap = nicknamesRef.current;
-          for (const [mac, nick] of Object.entries(payload.nicknames)) {
-            nextMap = saveNickname(mac, nick);
-          }
-          setNicknames({ ...nextMap });
         }
         const r = data.restored;
         pushToast(
@@ -1008,16 +1081,8 @@ export function useNetworkData() {
     void fetchInitialSpeedTest();
   }, [fetchHealthAndConfig, fetchInitialSpeedTest, fetchPersistentHistory, scanDevices]);
 
-  // Merge local + backend nicknames onto real device rows (DB nickname wins if local empty)
-  const devices = useMemo<NetworkDevice[]>(
-    () =>
-      rawDevices.map((d) => {
-        const localNick = nicknames[d.mac.toUpperCase()];
-        const mergedNick = localNick || d.nickname;
-        return mergedNick ? { ...d, nickname: mergedNick } : d;
-      }),
-    [rawDevices, nicknames]
-  );
+  // Devices come directly from SQLite/backend (no localStorage merge)
+  const devices = rawDevices;
 
   const connectionState: ConnectionBadgeState = useMemo(() => {
     if (backendOnline === false) return 'offline';
@@ -1063,6 +1128,7 @@ export function useNetworkData() {
     speedError,
     health,
     publicConfig,
+    dnsConfig,
     warnings,
     error,
     backendOnline,
@@ -1071,6 +1137,7 @@ export function useNetworkData() {
     hasCompletedFirstScan,
     lastScan,
     countdown,
+    theme,
     refreshInterval,
     autoRefreshPaused,
     alertsEnabled,
@@ -1082,6 +1149,7 @@ export function useNetworkData() {
     actionPendingMac,
     detectedFormsByMac,
     scanDevices,
+    toggleTheme,
     setRefreshInterval,
     toggleAutoRefreshPaused,
     setAlertsEnabled,
@@ -1090,6 +1158,8 @@ export function useNetworkData() {
     pingDevice,
     fetchDeviceHistory,
     saveConfig,
+    saveDnsConfig,
+    fetchDnsQueries,
     toggleDeviceAccess,
     bulkToggleAccess,
     createTimedPause,

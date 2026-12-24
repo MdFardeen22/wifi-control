@@ -17,10 +17,13 @@ import {
 import type {
   DetectedRouterForm,
   DeviceHistoryResponse,
+  DnsQueriesResponse,
   NetworkDevice,
   PingResult,
+  PublicDnsConfig,
   ToastItem,
 } from '../types/network';
+import { formatBytes, hasDeviceTelemetry, identifyService } from '../utils/dnsServiceLabel';
 import { formatDateTime12, formatFullDateTime12, formatHHMM12 } from '../utils/formatTime';
 import { BrandLogo } from './BrandLogo';
 import { DeviceIcon } from './DeviceIcon';
@@ -28,6 +31,7 @@ import { SignalBars } from './SignalBars';
 
 interface DeviceDetailsModalProps {
   device: NetworkDevice | null;
+  dnsConfig?: PublicDnsConfig | null;
   detectedForms?: DetectedRouterForm[];
   isPending: boolean;
   onClose: () => void;
@@ -36,6 +40,7 @@ interface DeviceDetailsModalProps {
   onToggleBlock: (device: NetworkDevice, action: 'block' | 'unblock' | 'pause' | 'resume') => void;
   onPingDevice: (ip: string) => Promise<PingResult>;
   onFetchHistory: (mac: string) => Promise<DeviceHistoryResponse | null>;
+  onFetchDnsQueries?: (params?: { client?: string; limit?: number }) => Promise<DnsQueriesResponse>;
   onTimedPause: (device: NetworkDevice, durationMinutes: number) => void;
   onCreateDailySchedule: (device: NetworkDevice, startHHMM: string, endHHMM: string) => void;
   onNotify?: (message: string, type?: ToastItem['type'], title?: string, durationMs?: number) => void;
@@ -92,6 +97,7 @@ function SignalSparkline({ samples }: { samples: { timestamp: string; signal: nu
 
 export function DeviceDetailsModal({
   device,
+  dnsConfig,
   detectedForms,
   isPending,
   onClose,
@@ -100,6 +106,7 @@ export function DeviceDetailsModal({
   onToggleBlock,
   onPingDevice,
   onFetchHistory,
+  onFetchDnsQueries,
   onTimedPause,
   onCreateDailySchedule,
   onNotify,
@@ -110,23 +117,33 @@ export function DeviceDetailsModal({
   const [pingResult, setPingResult] = useState<PingResult | null>(null);
   const [pinging, setPinging] = useState(false);
   const [history, setHistory] = useState<DeviceHistoryResponse | null>(null);
+  const [dnsData, setDnsData] = useState<DnsQueriesResponse | null>(null);
   const [schedStart, setSchedStart] = useState('23:00');
   const [schedEnd, setSchedEnd] = useState('06:00');
   const activeMacRef = useRef<string | null>(null);
+  const dnsEnabled = Boolean(dnsConfig && dnsConfig.provider !== 'none' && dnsConfig.url);
 
   useEffect(() => {
     setEditingNickname(false);
     setNicknameInput('');
     setPingResult(null);
     setHistory(null);
+    setDnsData(null);
     activeMacRef.current = device?.mac || null;
     if (device?.mac) {
       const mac = device.mac;
       void onFetchHistory(mac).then((res) => {
         if (activeMacRef.current === mac) setHistory(res);
       });
+      if (dnsEnabled && onFetchDnsQueries && device.ip && device.ip !== 'Unknown') {
+        void onFetchDnsQueries({ client: device.ip, limit: 30 })
+          .then((res) => {
+            if (activeMacRef.current === mac && res.ok) setDnsData(res);
+          })
+          .catch(() => undefined);
+      }
     }
-  }, [device?.mac, onFetchHistory]);
+  }, [device?.mac, device?.ip, dnsEnabled, onFetchDnsQueries, onFetchHistory]);
 
   useEffect(() => {
     if (!device) return;
@@ -372,6 +389,97 @@ export function DeviceDetailsModal({
                   </span>
                 </div>
               </div>
+
+              {/* Router-Reported Connection & Usage Telemetry (only shown when real data exists) */}
+              {hasDeviceTelemetry(device) && (
+                <div className="py-4 space-y-2.5 text-[13px]">
+                  <p className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
+                    Connection &amp; Usage
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
+                    {(device.linkRateMbps != null || device.txRateMbps != null || device.rxRateMbps != null) && (
+                      <div>
+                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Link Rate</span>
+                        <span className="font-mono tabular-nums text-[#1d1d1f] dark:text-white">
+                          {device.rxRateMbps != null && device.txRateMbps != null
+                            ? `${device.rxRateMbps} / ${device.txRateMbps} Mbps`
+                            : `${device.linkRateMbps ?? device.rxRateMbps ?? device.txRateMbps} Mbps`}
+                        </span>
+                      </div>
+                    )}
+                    {(device.rxBytes != null || device.txBytes != null) && (
+                      <div>
+                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Data (↓ / ↑)</span>
+                        <span className="font-mono tabular-nums text-[#1d1d1f] dark:text-white">
+                          {formatBytes(device.rxBytes) || '—'} / {formatBytes(device.txBytes) || '—'}
+                        </span>
+                      </div>
+                    )}
+                    {(device.rxPackets != null || device.txPackets != null) && (
+                      <div>
+                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Packets (↓ / ↑)</span>
+                        <span className="font-mono tabular-nums text-[#1d1d1f] dark:text-white">
+                          {device.rxPackets ?? '—'} / {device.txPackets ?? '—'}
+                        </span>
+                      </div>
+                    )}
+                    {device.wifiStandard && (
+                      <div>
+                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Standard</span>
+                        <span className="text-[#1d1d1f] dark:text-white">{device.wifiStandard}</span>
+                      </div>
+                    )}
+                    {device.connectedTime && (
+                      <div>
+                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">Connected</span>
+                        <span className="font-mono tabular-nums text-[#1d1d1f] dark:text-white">{device.connectedTime}</span>
+                      </div>
+                    )}
+                    {device.leaseRemaining && (
+                      <div>
+                        <span className="text-[11px] text-[#7a7a7a] dark:text-[#cccccc]/75 block">DHCP Lease</span>
+                        <span className="font-mono tabular-nums text-[#1d1d1f] dark:text-white">{device.leaseRemaining}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Per-Device Recent DNS Domains (only when AdGuard Home / Pi-hole is configured) */}
+              {dnsEnabled && (
+                <div className="py-4 space-y-2 text-[13px]">
+                  <p className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
+                    Recent Domains
+                  </p>
+                  {dnsData && dnsData.topDomains.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {dnsData.topDomains.slice(0, 8).map((td) => {
+                        const svc = identifyService(td.domain);
+                        return (
+                          <span
+                            key={td.domain}
+                            title={td.domain}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] bg-[#f5f5f7] dark:bg-[#252527] ${
+                              td.blockedCount > 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-[#1d1d1f] dark:text-white'
+                            }`}
+                          >
+                            <span className={svc ? 'font-semibold' : 'font-mono truncate max-w-[160px]'}>
+                              {svc || td.domain}
+                            </span>
+                            <span className="font-mono tabular-nums text-[#7a7a7a]">{td.count}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[12px] text-[#7a7a7a] dark:text-[#cccccc]/70">
+                      No recent DNS queries reported for {device.ip}.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Ping + Signal Trend */}
               <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-6">

@@ -5,7 +5,7 @@ export type DataSource = 'router' | 'arp' | 'none';
 export type AuthStatus = 'authenticated' | 'auth_required' | 'unreachable' | 'error' | 'unknown';
 export type ConnectionBadgeState = 'connected' | 'auth_required' | 'offline';
 export type FilterKey = 'ALL' | 'Online' | 'Blocked' | '2.4GHz' | '5GHz' | 'LAN';
-export type TableTab = 'live' | 'offline' | 'blocklist' | 'schedules' | 'activity';
+export type TableTab = 'live' | 'offline' | 'blocklist' | 'schedules' | 'activity' | 'dns';
 export type SortKey = 'name' | 'brand' | 'ip' | 'band' | 'signal' | 'status';
 export type SortDir = 'asc' | 'desc';
 
@@ -30,6 +30,16 @@ export interface NetworkDevice {
   trusted?: boolean;
   isNew?: boolean;
   nickname?: string;
+  linkRateMbps?: number | null;
+  txRateMbps?: number | null;
+  rxRateMbps?: number | null;
+  txBytes?: number | null;
+  rxBytes?: number | null;
+  txPackets?: number | null;
+  rxPackets?: number | null;
+  connectedTime?: string | null;
+  leaseRemaining?: string | null;
+  wifiStandard?: string | null;
 }
 
 export interface RouterInfo {
@@ -276,6 +286,63 @@ export interface SpeedTestResponse {
   ok: boolean;
   result: SpeedTestResult | null;
   running: boolean;
+  error?: string;
+}
+
+export type DnsProvider = 'none' | 'adguard' | 'pihole';
+
+export interface PublicDnsConfig {
+  provider: DnsProvider;
+  url: string;
+  username: string;
+  passwordConfigured: boolean;
+  timeout: number;
+}
+
+export interface UpdateDnsConfigPayload {
+  provider: DnsProvider;
+  url: string;
+  username?: string;
+  password?: string;
+  clearPassword?: boolean;
+  timeout?: number;
+  testConnection?: boolean;
+}
+
+export interface UpdateDnsConfigResponse {
+  ok: boolean;
+  config: PublicDnsConfig;
+  testResult?: { ok: boolean; message: string } | null;
+  message: string;
+  error?: string;
+}
+
+export interface DnsQueryItem {
+  id: string;
+  timestamp: string;
+  clientIp: string;
+  domain: string;
+  type: string;
+  blocked: boolean;
+  status: string;
+  elapsedMs: number | null;
+  provider: string;
+}
+
+export interface DnsTopDomain {
+  domain: string;
+  count: number;
+  blockedCount: number;
+}
+
+export interface DnsQueriesResponse {
+  ok: boolean;
+  configured: boolean;
+  provider: DnsProvider;
+  queries: DnsQueryItem[];
+  topDomains: DnsTopDomain[];
+  count?: number;
+  message?: string;
   error?: string;
 }
 
